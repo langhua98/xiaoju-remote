@@ -1,0 +1,3 @@
+# 相机桥的依赖。装：pip install -r camera/requirements.txt
+# aiopppp 会自动带上 aiohttp（桥的云盘客户端和直播推流也用它）。
+aiopppp>=0.2.3

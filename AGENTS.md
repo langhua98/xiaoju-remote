@@ -1,6 +1,6 @@
 # AGENTS.md：给接手这个仓库的 AI
 
-本仓库放「小橘遥控」的两个**被控端**：根目录是 **iPhone 被控端**（Vania，从 `langhua98/meta-work` 的 `src/xiaoju-remote-ios/` 拆出来），`android/` 是 **安卓被控端**（2026-11 从 meta-work 的 `src/xiaoju-remote-android/` 搬过来，带着提交历史）。仓库主人是 William，用中文交流。
+本仓库放「小橘遥控」的被控端：根目录是 **iPhone 被控端**（Vania，从 `langhua98/meta-work` 的 `src/xiaoju-remote-ios/` 拆出来），`android/` 是 **安卓被控端**（2026-11 从 meta-work 的 `src/xiaoju-remote-android/` 搬过来，带着提交历史），`camera/` 是 **相机桥**（把局域网里的 PPPP 便宜 Wi-Fi 相机接进小橘，当成一台被控端，Python，见下面「相机桥」一节）。仓库主人是 William，用中文交流。
 
 > Yunlai 机器人（机器人模式：3D 角色 Yuki、对话、语音、云台）的总览见 [YUNLAI_ROBOT.md](YUNLAI_ROBOT.md)。
 
@@ -186,6 +186,17 @@ iPhone 夹在大疆 OM 手机云台上就是机器人的身体。协议来自 `l
   https://github.com/langhua98/xiaoju-remote/releases/download/latest/Vania-latest.ipa
 - 安卓 APK：https://github.com/langhua98/xiaoju-remote/releases/download/xiaoju-remote-android/xiaoju-remote-latest.apk
   每次编出新的都要传到小橘云盘「软件包」（workflow 会自动传，本地编的用 `scripts/upload_package.py`），首选把它打印的云盘直链发给他。
+
+## 相机桥（`camera/`）
+
+把一台便宜的 Wi-Fi 相机接进小橘，**不用它原配 App、也不经过相机厂商的云**；相机在小橘里就是多出来的一台被控端，控制端照常按设备名发指令。跑在家里电脑上（和相机同一局域网、也能上云盘）。
+
+- 只接 **PPPP / CS2** 协议的相机（App 叫 365Cam / IPC365 / CloudEdge / YCC365 等，设备 ID 前缀 `DGOH` / `DGOK` / `PTZA`）。相机侧用现成的 [aiopppp](https://github.com/devbis/aiopppp)（Apache-2.0）在局域网里发现、连接、取 JPEG 帧，流密码默认 `admin` / `6666`。
+- **Kemo / Aiwit（EKEN 门铃）不属于这一类**：实时画面在 `libVCTP2P.so` 里加密，没有公开的本地直连办法，接不进来。
+- 协议和 iPhone/安卓被控端一样：即时信箱 `遥控/<设备名>/收件` 收指令，原路回执。实时画面走云盘现有的直播通道 `/api/agent/v1/stream?role=pub&room=`，帧按**类型 3**（`[3][角度/90][8 字节毫秒时间戳][JPEG]`，和安卓 `StreamClient.kt`、小橘推送查看器字节级一致）。现在支持 `info`、`photo`、`video`、`cancel`。
+- 配置全从环境变量读（`camera/.env.example`）。令牌、口令只放环境变量/`.env`，不进仓库、不打进日志。
+- 只用 Python + aiohttp（aiopppp 自带），不碰 iPhone / 安卓代码。改了跑：`python3 camera/test/test_stream.py`（帧格式，只用标准库）和 `python3 camera/test/test_bridge.py`（假云盘 + 假相机，全链路）。两个都必须过。
+- 代码地图和已知限制（没有声音、移动侦测，只走即时信箱等）见 `camera/README.md`。改协议时三端（含这里）要对齐。
 
 ## 安卓被控端（`android/`）
 
