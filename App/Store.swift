@@ -24,7 +24,7 @@ final class Store: ObservableObject {
     @Published var eyeKey: String { didSet { Keychain.set("eyeKey", eyeKey) } }
     /// 跟着人转（用前摄找人脸，见 Follow.swift）。不存：每次打开 App 都是关的，要用再开
     @Published var follow = false
-    /// 机器人穿哪套衣服（default = Yuki_outfit1.glb，outfit2 = Yuki_outfit2.glb，sporty = Yuki_sporty.glb，见 Robot/live2d/src/avatar.js 的 OUTFITS）
+    /// 机器人穿哪套衣服（default = Yuki_outfit1.glb，outfit2 = Yuki_outfit2.glb，sporty = Yuki_sporty.glb，hoodie = outfits/hoodie.glb，见 Robot/live2d/src/avatar.js 的 OUTFITS）
     @Published var outfit: String { didSet { save("outfit", outfit) } }
     /// 机器人的背景（见 Robot/live2d/src/scene.js 的 SCENES）。auto = 卧室跟着时间变
     @Published var background: String { didSet { save("background", background) } }
@@ -72,6 +72,7 @@ final class Store: ObservableObject {
         ("default", "校服", ["校服", "原版", "原来", "第一套", "一号"]),
         ("outfit2", "洋装", ["洋装", "婚纱", "第二套", "二号"]),
         ("sporty", "运动装", ["运动装", "运动", "外套", "夹克", "第三套", "三号"]),
+        ("hoodie", "卫衣", ["卫衣", "帽衫", "第四套", "四号"]),
     ]
 
     /// 「换上洋装」「穿黑色的」「换回原来的」→ 衣服 id；不是换装的话返回 nil

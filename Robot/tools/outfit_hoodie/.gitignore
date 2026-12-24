@@ -4,3 +4,13 @@
 脚本/*.blend
 脚本/out/
 __pycache__/
+# 做衣服过程中生成的
+脚本/hoodie.json
+脚本/skirt.json
+脚本/go.txt
+脚本/done.txt
+脚本/log.txt
+脚本/stop.txt
+脚本/*.glb
+脚本/*.npz
+脚本/tex_*.png
