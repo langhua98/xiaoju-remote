@@ -31,7 +31,7 @@ jobs:
       - name: Fetch the asset pack from 小橘云盘
         env:
           XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
-        run: python3 YukiTest/cloud.py get "/小橘推送/Yuki测试/yuki.pck" YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+        run: python3 YukiTest/cloud.py get "/小橘推送/Yuki测试/yuki-0.3.pck" YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
 
       - name: Pick the newest Xcode
         run: |
