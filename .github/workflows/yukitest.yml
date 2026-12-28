@@ -1,0 +1,59 @@
+name: Build Yuki test ipa
+
+# 只编译测试 App 的外壳，不带任何模型贴图；ipa 只放在本次构建的附件里，不发布到下载页。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "YukiTest/**"
+      - ".github/workflows/yukitest.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yukitest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No assets in the repo
+        run: |
+          if find YukiTest -type f \( -name '*.pck' -o -name '*.glb' -o -name '*.png' -o -name '*.gd' \) | grep .; then
+            echo "::error::素材不能放进公开仓库"; exit 1
+          fi
+
+      - name: Pick the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Build (unsigned)
+        run: |
+          brew install xcodegen
+          cd YukiTest
+          xcodegen generate
+          xcodebuild -project YukiTest.xcodeproj -scheme YukiTest -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build | tail -200
+          app=build/Build/Products/Release-iphoneos/YukiTest.app
+          [ -d "$app" ] || { echo "::error::没编出 $app"; exit 1; }
+          find "$app" -maxdepth 2 | head -40; du -sh "$app"
+          mkdir Payload && cp -R "$app" Payload/
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          ipa="YukiTest-$version-build$GITHUB_RUN_NUMBER.ipa"
+          zip -qry "$GITHUB_WORKSPACE/$ipa" Payload
+          echo "IPA=$ipa" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA }}
+          path: ${{ env.IPA }}
+          retention-days: 7

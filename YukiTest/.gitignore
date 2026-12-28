@@ -1,0 +1,5 @@
+YukiTest.xcodeproj/
+build/
+Payload/
+App/Info.plist
+*.pck
