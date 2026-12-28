@@ -6,7 +6,7 @@
 
 需要环境变量 XIAOJU_TOKEN。
 """
-import hashlib, json, os, sys, urllib.error, urllib.parse, urllib.request
+import hashlib, http.client, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 BASE = (os.environ.get("XIAOJU_URL") or "https://node.tail823dbd.ts.net").rstrip("/") + "/api/agent/v1"
 
@@ -37,7 +37,15 @@ def get(src, dest, sha=""):
     if code != 200:
         sys.exit(f"云盘里找不到文件 {code}")
     item = json.loads(b)
-    code, b = call("GET", "/items/%s/content" % (item.get("item") or item)["id"])
+    for n in range(5):  # 文件大，家里的网偶尔会断，断了重来
+        try:
+            code, b = call("GET", "/items/%s/content" % (item.get("item") or item)["id"])
+            break
+        except (http.client.HTTPException, OSError) as e:
+            print(f"第 {n + 1} 次下载断了：{type(e).__name__}", flush=True)
+            time.sleep(10)
+    else:
+        sys.exit("下载一直断")
     if code != 200:
         sys.exit(f"下载失败 {code}")
     if sha and hashlib.sha256(b).hexdigest() != sha:
