@@ -1,5 +1,7 @@
-YukiTest.xcodeproj/
-build/
+Shared/
+yuki.pck
 Payload/
+build/
+*.ipa
+*.xcodeproj/
 App/Info.plist
-*.pck

@@ -5,15 +5,19 @@ import SwiftGodotKit
 @main
 struct YukiTestApp: App {
     @State private var app = GodotApp(packFile: "yuki.pck")
+    @StateObject private var core = YukiCore()
 
-    var body: some Scene {
+    var body: some SwiftUI.Scene {
         WindowGroup {
-            GodotAppView()
-                .environment(\.godotApp, app)
-                .ignoresSafeArea()
-                .statusBarHidden()
-                .persistentSystemOverlays(.hidden)
-                .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            ZStack {
+                GodotAppView()
+                    .environment(\.godotApp, app)
+                    .ignoresSafeArea()
+                YukiOverlay(core: core)
+            }
+            .statusBarHidden()
+            .persistentSystemOverlays(.hidden)
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         }
     }
 }
