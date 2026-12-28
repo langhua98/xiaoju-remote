@@ -1,5 +1,5 @@
 # Yuki 测试 App：只用来在 iPhone 上试 Godot 版 Yuki 的效果和速度，和 Vania 是两个 App，互不影响。
-# 仓库和 ipa 里都不放模型贴图；素材包 yuki.pck 由手机从自己的云盘下载，或在「文件」里选。
+# 仓库里不放模型贴图：素材包 yuki.pck 编译时从小橘云盘拉取，编好的 ipa 也只传回云盘，不放构建附件和下载页。
 name: YukiTest
 options:
   bundleIdPrefix: com.langhua98
@@ -18,7 +18,10 @@ targets:
   YukiTest:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      - path: yuki.pck
+        buildPhase: resources
     dependencies:
       - package: SwiftGodotKit
     settings:
@@ -33,7 +36,5 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UIFileSharingEnabled: true
-        LSSupportsOpeningDocumentsInPlace: true
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false

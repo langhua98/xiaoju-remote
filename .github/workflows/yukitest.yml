@@ -1,6 +1,6 @@
 name: Build Yuki test ipa
 
-# 只编译测试 App 的外壳，不带任何模型贴图；ipa 只放在本次构建的附件里，不发布到下载页。
+# 素材包编译时从小橘云盘拉取，编好的 ipa 只传回云盘。素材和 ipa 都不会出现在公开的地方。
 on:
   workflow_dispatch:
   push:
@@ -28,6 +28,11 @@ jobs:
             echo "::error::素材不能放进公开仓库"; exit 1
           fi
 
+      - name: Fetch the asset pack from 小橘云盘
+        env:
+          XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
+        run: python3 YukiTest/cloud.py get "/小橘推送/Yuki测试/yuki.pck" YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+
       - name: Pick the newest Xcode
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
@@ -45,15 +50,16 @@ jobs:
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build | tail -200
           app=build/Build/Products/Release-iphoneos/YukiTest.app
           [ -d "$app" ] || { echo "::error::没编出 $app"; exit 1; }
-          find "$app" -maxdepth 2 | head -40; du -sh "$app"
+          test -s "$app/yuki.pck" || { echo "::error::素材包没装进去"; exit 1; }
+          ls "$app" "$app/Frameworks" || true; du -sh "$app"
           mkdir Payload && cp -R "$app" Payload/
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
           ipa="YukiTest-$version-build$GITHUB_RUN_NUMBER.ipa"
           zip -qry "$GITHUB_WORKSPACE/$ipa" Payload
           echo "IPA=$ipa" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.IPA }}
-          path: ${{ env.IPA }}
-          retention-days: 7
+      - name: Upload to 小橘云盘
+        # ipa 里带着素材：只传云盘，不放构建附件、不发下载页、不建分享链接（本仓库公开，日志谁都能看）
+        env:
+          XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
+        run: python3 YukiTest/cloud.py put "$IPA" "/小橘推送/Yuki测试/$IPA"

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""在小橘云盘存取测试用的文件。只传和取，不建分享链接，也不打印任何链接：本仓库公开，编译日志谁都能看。
+
+    cloud.py put <本地文件> <云盘路径>
+    cloud.py get <云盘路径> <本地文件> [sha256]
+
+需要环境变量 XIAOJU_TOKEN。
+"""
+import hashlib, json, os, sys, urllib.error, urllib.parse, urllib.request
+
+BASE = (os.environ.get("XIAOJU_URL") or "https://node.tail823dbd.ts.net").rstrip("/") + "/api/agent/v1"
+
+
+def call(method, path, body=None):
+    head = {"Authorization": "Bearer " + os.environ["XIAOJU_TOKEN"].strip(), "Content-Type": "application/octet-stream"}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(BASE + path, data=body, method=method, headers=head), timeout=600) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def put(src, dest):
+    data = open(src, "rb").read()
+    q = {"path": dest}
+    code, b = call("PUT", "/files?" + urllib.parse.urlencode(q), data)
+    if code == 409:
+        q["overwrite"] = "true"
+        code, b = call("PUT", "/files?" + urllib.parse.urlencode(q), data)
+    if code >= 300:
+        sys.exit(f"上传失败 {code}")
+    print(f"已上传 {len(data) / 1048576:.1f} MB")
+
+
+def get(src, dest, sha=""):
+    code, b = call("GET", "/items?" + urllib.parse.urlencode({"path": src}))
+    if code != 200:
+        sys.exit(f"云盘里找不到文件 {code}")
+    item = json.loads(b)
+    code, b = call("GET", "/items/%s/content" % (item.get("item") or item)["id"])
+    if code != 200:
+        sys.exit(f"下载失败 {code}")
+    if sha and hashlib.sha256(b).hexdigest() != sha:
+        sys.exit("文件和仓库里记的校验值不一样")
+    open(dest, "wb").write(b)
+    print(f"已下载 {len(b) / 1048576:.1f} MB，校验通过" if sha else f"已下载 {len(b) / 1048576:.1f} MB")
+
+
+if len(sys.argv) < 4 or sys.argv[1] not in ("put", "get"):
+    sys.exit(__doc__)
+if not os.environ.get("XIAOJU_TOKEN"):
+    sys.exit("缺少 XIAOJU_TOKEN")
+{"put": put, "get": get}[sys.argv[1]](*sys.argv[2:])
