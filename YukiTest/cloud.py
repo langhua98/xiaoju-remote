@@ -14,7 +14,7 @@ BASE = (os.environ.get("XIAOJU_URL") or "https://node.tail823dbd.ts.net").rstrip
 def call(method, path, body=None):
     head = {"Authorization": "Bearer " + os.environ["XIAOJU_TOKEN"].strip(), "Content-Type": "application/octet-stream"}
     try:
-        with urllib.request.urlopen(urllib.request.Request(BASE + path, data=body, method=method, headers=head), timeout=600) as r:
+        with urllib.request.urlopen(urllib.request.Request(BASE + path, data=body, method=method, headers=head), timeout=2400) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
