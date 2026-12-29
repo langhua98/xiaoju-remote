@@ -12,7 +12,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7"
+    MARKETING_VERSION: "0.8"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   YukiTest:
@@ -38,6 +38,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSMicrophoneUsageDescription: 和 Yuki 说话，或者让她听外面的歌跟着跳舞
+        NSCameraUsageDescription: 实时语音时打开摄像头，让 Yuki 看到你
+        NSPhotoLibraryAddUsageDescription: 把录好的 Yuki 视频存到相册
+        UIBackgroundModes: [audio]
         NSSpeechRecognitionUsageDescription: 把你说的话转成文字，再交给大模型回答
         NSBluetoothAlwaysUsageDescription: 以后连接云台用，现在不会用到
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

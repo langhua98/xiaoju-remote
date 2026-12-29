@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// 把消息交给 Godot 里的 Yuki：往她的 yuki_in 文件夹放 json，她按文件名顺序读完就删（见 Yuki_Godot 的 link.gd）。
 /// 名字和 send 的用法与 Vania 的 FaceBridge 一样，所以 Talk、LiveTalk 不用改。
@@ -42,7 +43,11 @@ final class FaceBridge: ObservableObject {
         }
     }
 
+    /// 在后台时她不动，口型和歌声不用传，免得攒一大堆
+    private var asleep: Bool { UIApplication.shared.applicationState == .background }
+
     func send(_ msg: [String: Any]) {
+        if asleep, msg["mouth_level"] != nil, msg["state"] == nil { return }
         guard let inbox = inbox else {
             pending.append(msg)
             if pending.count > 40 { pending.removeFirst() }
@@ -59,7 +64,7 @@ final class FaceBridge: ObservableObject {
 
     /// 一小段声音（16 位单声道），她用来数拍子
     func sendSound(_ data: Data, rate: Double, mic: Bool) {
-        guard let inbox = inbox else { return }
+        guard let inbox = inbox, !asleep else { return }
         let name = String(format: "s%09d.pcm", count + 1)
         guard (try? data.write(to: inbox.appendingPathComponent(name))) != nil else { return }
         send(["type": "music", "source": "pcm", "path": name, "rate": rate, "mic": mic])

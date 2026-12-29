@@ -8,11 +8,17 @@ final class YukiCore: ObservableObject {
     let face = FaceBridge()
     let talk: Talk
     let music: MusicBox
+    let memory = YukiMemory.shared
+    let eye = YukiEye()
+    let recorder = YukiRecorder()
 
     init() {
         let s = store, f = face
         talk = Talk(store: s, face: f, gimbal: Gimbal()) { print("[Yuki] \($0)") }
         music = MusicBox(face: f)
+        memory.store = s
+        let live = talk.live
+        eye.onPicture = { [weak live] jpeg in live?.sendPicture(jpeg) }
         dress()
         talk.warmUp()
     }
@@ -22,6 +28,11 @@ final class YukiCore: ObservableObject {
         face.send(["type": "outfit", "id": store.outfit])
         if store.outfit == "default" { face.send(["type": "bg", "id": store.background]) }
     }
+
+    /// 菜单里点的：马上生效，正在通话也一样；重复点同一个也重新来一次
+    func wear(_ id: String) { if store.outfit == id { dress() } else { store.outfit = id } }
+    func place(_ id: String) { if store.background == id { face.send(["type": "bg", "id": id]) } else { store.background = id } }
+    func halt() { music.stop(); face.send(["type": "action", "name": "stop"]) }
 }
 
 /// 在 View 里写 Body 指的是 View 自己的 Body 类型，所以给 Body.swift 的 Body 起个别名
@@ -35,6 +46,12 @@ struct YukiOverlay: View {
     @ObservedObject var talk: Talk
     @ObservedObject var live: LiveTalk
     @ObservedObject var music: MusicBox
+    @ObservedObject var memory: YukiMemory
+    @ObservedObject var eye: YukiEye
+    @ObservedObject var recorder: YukiRecorder
+    @AppStorage("yuki.background") private var stayOn = false
+    @Environment(\.scenePhase) private var scene
+    @State private var showDiary = false
     @State private var draft = ""
     @State private var showSettings = false
     @State private var pickSong = false
@@ -46,12 +63,18 @@ struct YukiOverlay: View {
         talk = core.talk
         live = core.talk.live
         music = core.music
+        memory = core.memory
+        eye = core.eye
+        recorder = core.recorder
     }
 
-    var body: some View {
+    // 分成三段写，一长串编译器会算不过来
+    private var layers: some View {
         VStack(spacing: 8) {
             Spacer().allowsHitTesting(false)
             captions.allowsHitTesting(false)
+            if !memory.ideas.isEmpty && !typing && music.mode == .off { ideas }
+            if live.phase != .off { callBar }
             bar
             Text(hint).font(.caption2).foregroundColor(.white.opacity(0.45)).allowsHitTesting(false)
         }
@@ -68,9 +91,37 @@ struct YukiOverlay: View {
         .overlay(alignment: .topLeading) {
             Button { showSettings = true } label: { icon("gearshape.fill") }.padding(.leading, 12).padding(.top, 8)
         }
+        .overlay(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: 8) {
+                HStack(spacing: 8) {
+                    if recorder.on { Button { recorder.toggle() } label: { icon("stop.circle.fill", active: true) }.accessibilityLabel("停止录像") }
+                    Button { showDiary = true } label: { icon("book.closed.fill") }.accessibilityLabel("日记和记忆")
+                }
+                if eye.on {
+                    EyeView(session: eye.session).frame(width: 96, height: 128).clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.3), lineWidth: 1)).allowsHitTesting(false)
+                }
+            }.padding(.trailing, 12).padding(.top, 8)
+        }
+        .onChange(of: live.phase) { if live.phase == .off { eye.stop() } }
+        .onChange(of: eye.on) { live.watching = eye.on }
+        .onChange(of: scene) {
+            guard scene == .background else { return }
+            eye.stop()
+            if !stayOn { quiet(); music.stop() }
+        }
+    }
+
+    private var watched: some View {
+        layers
         .onChange(of: store.outfit) { core.dress() }
         .onChange(of: store.background) { core.face.send(["type": "bg", "id": store.background]) }
-        .sheet(isPresented: $showSettings) { YukiSettings(store: store) }
+    }
+
+    var body: some View {
+        watched
+        .sheet(isPresented: $showDiary) { YukiDiary(memory: memory) { talk.forget() } }
+        .sheet(isPresented: $showSettings) { YukiSettings(store: store, memory: memory, stayOn: $stayOn) { core.face.send(["type": "panel"]) } }
         .fileImporter(isPresented: $pickSong, allowedContentTypes: [.audio]) { r in
             guard case .success(let url) = r else { return }
             quiet()
@@ -79,6 +130,9 @@ struct YukiOverlay: View {
         .alert("听歌", isPresented: Binding(get: { !music.problem.isEmpty }, set: { if !$0 { music.problem = "" } })) {
             Button("好") { music.problem = "" }
         } message: { Text(music.problem) }
+        .alert("提示", isPresented: Binding(get: { !(eye.problem + recorder.problem).isEmpty }, set: { if !$0 { eye.problem = ""; recorder.problem = "" } })) {
+            Button("好") { eye.problem = ""; recorder.problem = "" }
+        } message: { Text(eye.problem + recorder.problem) }
     }
 
     // MARK: 字幕
@@ -103,6 +157,30 @@ struct YukiOverlay: View {
         }
     }
 
+    // MARK: 通话按钮、回复建议
+
+    private var callBar: some View {
+        HStack(spacing: 10) {
+            Button { live.muted.toggle() } label: { icon(live.muted ? "mic.slash.fill" : "mic.fill", active: live.muted) }.accessibilityLabel(live.muted ? "取消静音" : "静音")
+            Button { eye.toggle() } label: { icon(eye.on ? "video.fill" : "video.slash.fill", active: eye.on) }.accessibilityLabel(eye.on ? "关掉摄像头" : "打开摄像头给她看")
+            if eye.on { Button { eye.flip() } label: { icon("arrow.triangle.2.circlepath.camera") }.accessibilityLabel("切换前后镜头") }
+        }
+    }
+
+    private var ideas: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(memory.ideas, id: \.self) { s in
+                    Button { memory.clearIdeas(); talk.typed(s) } label: {
+                        Text(s).font(.footnote).foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Capsule().fill(Color.black.opacity(0.42))).overlay(Capsule().stroke(orange.opacity(0.6), lineWidth: 1))
+                    }
+                }
+                Button { memory.clearIdeas() } label: { Image(systemName: "xmark").font(.footnote).foregroundColor(.white.opacity(0.6)).padding(8) }.accessibilityLabel("收起建议")
+            }
+        }
+    }
+
     // MARK: 聊天框
 
     private var bar: some View {
@@ -114,14 +192,17 @@ struct YukiOverlay: View {
                 } else {
                     Button("不听歌了", systemImage: "stop.fill") { music.stop() }
                 }
-                ForEach(groups, id: \.self) { g in
+                ForEach(RobotBody.menu.indices, id: \.self) { g in
                     Menu(RobotBody.menu[g].title) {
                         ForEach(RobotBody.menu[g].items.indices, id: \.self) { i in
                             Button(RobotBody.menu[g].items[i].name) { talk.typed(RobotBody.menu[g].items[i].name) }
                         }
                     }
                 }
-                Button("测试面板", systemImage: "speedometer") { core.face.send(["type": "panel"]) }
+                Menu("换装") { ForEach(Store.outfits, id: \.id) { o in Button(o.name) { core.wear(o.id) } } }
+                Menu("背景") { ForEach(Store.backgrounds, id: \.id) { b in Button(b.name) { core.place(b.id) } } }
+                Button(recorder.on ? "停止录像" : "录像", systemImage: "record.circle") { recorder.toggle() }
+                Button("停下", systemImage: "stop.circle") { core.halt() }
             } label: { icon("sparkles", active: music.mode != .off) }
 
             TextField("和 Yuki 说点什么……", text: $draft)
@@ -143,15 +224,14 @@ struct YukiOverlay: View {
         .colorScheme(.dark)
     }
 
-    /// 这个 App 没接云台，视线由她自己决定，这两类不列出来
-    private var groups: [Int] { RobotBody.menu.indices.filter { !["云台", "视线"].contains(RobotBody.menu[$0].title) } }
-
     private func submit() {
         let text = draft
         draft = ""
         typing = false
+        memory.clearIdeas()
         // 放歌时说话会抢声音，先停歌；「跳舞」这类短指令不算说话
-        if RobotBody.quickCommand(text) == nil { music.stop() }
+        let quick = RobotBody.quickCommand(text)
+        if quick == nil || quick?.msg["type"] as? String == "body" { music.stop() }     // body 就是「停下」
         talk.typed(text)
     }
 
@@ -175,7 +255,7 @@ struct YukiOverlay: View {
         }
         switch live.phase {
         case .connecting: return "正在连实时语音"
-        case .listening: return "实时对话中，直接说话"
+        case .listening: return live.muted ? "已静音，她听不到你" : "实时对话中，直接说话"
         case .speaking: return "直接说话就能打断她"
         case .off: break
         }
@@ -199,6 +279,9 @@ struct YukiOverlay: View {
 /// 设置：密钥自己填，只存在这台手机的钥匙串里
 struct YukiSettings: View {
     @ObservedObject var store: Store
+    @ObservedObject var memory: YukiMemory
+    @Binding var stayOn: Bool
+    let panel: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -222,6 +305,11 @@ struct YukiSettings: View {
                 Section {
                     SecureField("Gemini API 密钥", text: $store.geminiKey)
                 } header: { Text("实时语音（Gemini Live）") } footer: { Text("填了就优先用它：像打电话一样，随时能插话。空着就用上面的 DeepSeek。") }
+                Section {
+                    Toggle("回复建议", isOn: $memory.ideasOn)
+                    Toggle("后台继续聊", isOn: $stayOn)
+                } footer: { Text("回复建议：她说完后给你几句可以点的话，每次会多用一点大模型。后台继续聊：切到别的 App 时通话和歌不断，麦克风也还开着。") }
+                Section { Button("测试面板（帧数、跑分）") { panel(); dismiss() } }
                 Section { LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
             }
             .navigationTitle("Yuki 设置")
