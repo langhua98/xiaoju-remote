@@ -17,7 +17,7 @@ final class YukiCore: ObservableObject {
         talk.warmUp()
     }
 
-    /// 节日衣服自带背景；穿校服时才用设置里选的背景
+    /// 节日衣服自带背景；穿默认装时才用设置里选的背景
     func dress() {
         face.send(["type": "outfit", "id": store.outfit])
         if store.outfit == "default" { face.send(["type": "bg", "id": store.background]) }

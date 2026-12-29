@@ -1,6 +1,6 @@
 name: Build Yuki test ipa
 
-# 素材包编译时从小橘云盘拉取，编好的 ipa 只传回云盘。素材和 ipa 都不会出现在公开的地方。
+# 素材包编译时从家里电脑拉取，编好的 ipa 只传回家里电脑（云盘太慢）。素材和 ipa 都不会出现在公开的地方。
 on:
   workflow_dispatch:
   push:
@@ -28,10 +28,10 @@ jobs:
             echo "::error::素材不能放进公开仓库"; exit 1
           fi
 
-      - name: Fetch the asset pack from 小橘云盘
+      - name: Fetch the asset pack
         env:
           XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
-        run: python3 YukiTest/cloud.py get "/小橘推送/Yuki测试/yuki-0.4.pck" YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+        run: python3 YukiTest/cloud.py fget yuki-0.5.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
 
       - name: Pick the newest Xcode
         run: |
@@ -59,8 +59,8 @@ jobs:
           zip -qry "$GITHUB_WORKSPACE/$ipa" Payload
           echo "IPA=$ipa" >> "$GITHUB_ENV"
 
-      - name: Upload to 小橘云盘
-        # ipa 里带着素材：只传云盘，不放构建附件、不发下载页、不建分享链接（本仓库公开，日志谁都能看）
+      - name: Send the ipa home
+        # ipa 里带着素材：只传回家里电脑，不放构建附件、不发下载页、不建分享链接（本仓库公开，日志谁都能看）
         env:
           XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
-        run: python3 YukiTest/cloud.py put "$IPA" "/小橘推送/Yuki测试/$IPA"
+        run: python3 YukiTest/cloud.py fput "$IPA" "$IPA"

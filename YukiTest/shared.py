@@ -34,7 +34,7 @@ def store(t):
     ]
 ''')
     return block(t, "    static let outfits:", "\n    ]\n", '''    static let outfits: [(id: String, name: String, words: [String])] = [
-        ("default", "校服", ["校服", "原版", "原来", "第一套", "一号"]),
+        ("default", "默认装", ["默认", "校服", "JK", "jk", "原版", "原来", "第一套", "一号"]),
         ("halloween", "万圣节装", ["万圣节", "婚纱", "第二套", "二号"]),
         ("christmas", "圣诞装", ["圣诞", "毛衣", "第三套", "三号"]),
     ]
