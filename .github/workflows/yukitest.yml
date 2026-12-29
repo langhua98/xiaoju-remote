@@ -41,6 +41,7 @@ jobs:
           xcodebuild -version
 
       - name: Build (unsigned)
+        shell: bash   # 这样写才带 pipefail：编译失败时后面的 tail 不会把失败盖住
         run: |
           brew install xcodegen
           cd YukiTest
@@ -50,9 +51,11 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             -skipMacroValidation -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build | tail -200
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build > build.log 2>&1 || { grep -E "error:" build.log | sort -u; tail -40 build.log; echo "::error::编译失败"; exit 1; }
+          tail -5 build.log
           app=build/Build/Products/Release-iphoneos/YukiTest.app
           [ -d "$app" ] || { echo "::error::没编出 $app"; exit 1; }
+          lipo -archs "$app/YukiTest" | grep -q arm64 || { echo "::error::主程序没编出来"; exit 1; }
           test -s "$app/yuki.pck" || { echo "::error::素材包没装进去"; exit 1; }
           ls "$app" "$app/Frameworks" || true; du -sh "$app"
           test -s "$app/Assets.car" && /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' "$app/Info.plist" || { echo "::error::图标没装进去"; exit 1; }

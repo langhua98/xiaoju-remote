@@ -37,6 +37,14 @@ final class YukiEye: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleB
 
     func flip() { front.toggle(); if on { open(front: front) } }
 
+    /// 你开口说话了：离上一张够 15 秒就再发一张
+    func heard() {
+        queue.async {
+            guard self.session.isRunning, self.want == nil, Date().timeIntervalSince(self.last) >= 15 else { return }
+            self.want = Date()
+        }
+    }
+
     private func open(front: Bool) {
         queue.async {
             let s = self.session

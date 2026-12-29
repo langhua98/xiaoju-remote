@@ -39,7 +39,7 @@ final class YukiCool: ObservableObject {
             for child in Mirror(reflecting: view).children where child.label == "displayLink" {
                 // 属性是可选的，先拆开一层
                 let m = Mirror(reflecting: child.value)
-                let v = m.displayStyle == .optional ? m.children.first?.value : child.value
+                let v: Any = m.displayStyle == .optional ? (m.children.first?.value as Any) : child.value
                 if let l = v as? CADisplayLink { return l }
             }
         }
