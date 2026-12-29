@@ -50,7 +50,7 @@ def store(t):
 ''')
     return swap(t, [
         ('var outfit: String { didSet { save("outfit", outfit) } }', 'var outfit: String { didSet { Store.isAni = outfit == "ani"; save("outfit", outfit) } }'),
-        ('        faceQuality = load("faceQuality")', '        Store.isAni = outfit == "ani"\n        faceQuality = load("faceQuality")'),
+        ('? id : nil } ?? "auto"\n', '? id : nil } ?? "auto"\n        Store.isAni = outfit == "ani"      // 要等上面全部填完才能读\n'),
         ("        if let id = outfitID(named: text) { return id }\n", "        if let id = outfitID(named: text) { return isAni && [\"halloween\", \"christmas\"].contains(id) ? nil : id }   // 阿妮没有这两套\n"),
         ("            let i = outfits.firstIndex { $0.id == current } ?? 0\n            return outfits[(i + 1) % outfits.count].id\n", "            guard !isAni else { return nil }\n            let i = wardrobe.firstIndex { $0.id == current } ?? 0\n            return wardrobe[(i + 1) % wardrobe.count].id\n"),
         ("if let b = backgrounds.first(where:", "if let b = places.first(where:"), ("let words = backgrounds.flatMap", "let words = places.flatMap"),
