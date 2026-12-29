@@ -11,11 +11,13 @@ final class YukiCore: ObservableObject {
     let memory = YukiMemory.shared
     let eye = YukiEye()
     let recorder = YukiRecorder()
+    let cool: YukiCool
 
     init() {
         let s = store, f = face
         talk = Talk(store: s, face: f, gimbal: Gimbal()) { print("[Yuki] \($0)") }
         music = MusicBox(face: f)
+        cool = YukiCool(face: f)
         memory.store = s
         let live = talk.live
         eye.onPicture = { [weak live] jpeg in live?.sendPicture(jpeg) }

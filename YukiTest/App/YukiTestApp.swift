@@ -17,7 +17,10 @@ struct YukiTestApp: App {
             }
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
-            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onAppear {
+                UIApplication.shared.isIdleTimerDisabled = true
+                core.cool.slowDown()
+            }
         }
     }
 }
