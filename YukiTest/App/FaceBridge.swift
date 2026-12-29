@@ -8,6 +8,8 @@ final class FaceBridge: ObservableObject {
     /// 她已经醒了，可以收消息
     @Published private(set) var isReady = false
     private var inbox: URL?
+    /// 她自己的文件夹
+    var home: URL? { inbox?.deletingLastPathComponent() }
     private var pending: [[String: Any]] = []
     private var count = 0
     private var search: Timer?

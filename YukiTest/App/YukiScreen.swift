@@ -22,8 +22,14 @@ final class YukiCore: ObservableObject {
         let live = talk.live
         eye.onPicture = { [weak live] jpeg in live?.sendPicture(jpeg) }
         live.onHeard = { [weak eye] in eye?.heard() }
+        YukiVoice.shared.face = f
         dress()
         talk.warmUp()
+        Task {      // 第一次打开：等她出来了，打个招呼
+            while !f.isReady { try? await Task.sleep(for: .seconds(0.3)) }
+            try? await Task.sleep(for: .seconds(1))
+            YukiVoice.shared.hello()
+        }
     }
 
     /// 节日衣服自带背景；穿默认装时才用设置里选的背景

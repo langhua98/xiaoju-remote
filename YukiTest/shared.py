@@ -90,6 +90,15 @@ def talk(t):
         ("    func cancel() {\n", "    /// 忘掉刚才聊的\n    func forget() { cancel(); history = []; userLine = \"\"; subtitle = \"\" }\n\n    func cancel() {\n"),
     ])
     t = swap(t, NAME + [("只能是这五个之一：[neutral] [happy] [surprised] [confused] [alert]", "只能是这些里的一个：[neutral] " + " ".join(f"[{m}]" for m in MOODS))])
+    t = swap(t, [("        if Self.byeWords.contains(where: { text.contains($0) }) { conversing = false }\n        respond(to: text)\n", """        if Self.byeWords.contains(where: { text.contains($0) }) { conversing = false }
+        let wait = YukiVoice.shared.niceToHear()
+        guard wait > 0 else { return respond(to: text) }
+        phase = .thinking      // 第一次听到你说话：先说完那句原声
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(wait))
+            if self.phase == .thinking { self.respond(to: text) }
+        }
+""")])
     return re.sub(r'static let emotions: Set<String> = \[[^\]]*\]', 'static let emotions: Set<String> = ["neutral", ' + ", ".join(f'"{m}"' for m in MOODS) + "]", t)
 
 
@@ -99,6 +108,8 @@ def live(t):
         ('    var onFail: ((String) -> Void)?\n', """    var onFail: ((String) -> Void)?
     /// 静音：她照样说话，但听不到你
     @Published var muted = false { didSet { gateMic(open: phase != .speaking) } }
+    /// 你用嘴说过话了（打字不算）
+    private var spoke = false
     /// 摄像头开着
     var watching = false
     /// 你开口说话了（给她看摄像头时，趁这时补一张新的）
@@ -110,7 +121,8 @@ def live(t):
         send(["realtimeInput": ["video": ["data": jpeg.base64EncodedString(), "mimeType": "image/jpeg"]]])
     }
 """),
-        ("            heard += t\n            lastActivity = Date()\n", "            heard += t\n            lastActivity = Date()\n            onHeard?()\n"),
+        ("            heard += t\n            lastActivity = Date()\n", "            heard += t\n            lastActivity = Date()\n            spoke = true\n            onHeard?()\n"),
+        ("                audioIn += 1\n                play(pcm)\n", "                audioIn += 1\n                if spoke, let nice = YukiVoice.shared.niceForLive() { play(nice) }   // 第一次听到你说话\n                play(pcm)\n"),
         ("mic?.muted = !voiceProcessing && !open", "mic?.muted = muted || (!voiceProcessing && !open)"),
         ("        engine = e; player = p; mic = pipe\n", "        engine = e; player = p; mic = pipe\n        gateMic(open: phase != .speaking)\n"),
         ("        phase = .connecting\n        ending = false\n", "        phase = .connecting\n        ending = false\n        muted = false\n"),

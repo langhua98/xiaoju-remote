@@ -1,0 +1,46 @@
+import AVFoundation
+
+/// 原作里仅有的两句原声：第一次见面打招呼、第一次听到你说话。各只放一次。
+/// 声音文件在素材包里，Yuki 醒来时放到自己的文件夹，这里来取
+@MainActor
+final class YukiVoice {
+    static let shared = YukiVoice()
+    weak var face: FaceBridge?
+    private var player: AVAudioPlayer?
+    private let saved = UserDefaults.standard
+
+    /// 第一次取返回文件，之后都是 nil
+    private func once(_ key: String, _ file: String) -> URL? {
+        guard !saved.bool(forKey: "yuki.voice." + key), let u = face?.home?.appendingPathComponent("yuki_voice/" + file),
+              FileManager.default.fileExists(atPath: u.path) else { return nil }
+        saved.set(true, forKey: "yuki.voice." + key)
+        return u
+    }
+
+    /// 放一句，她同时对口型。返回多少秒
+    private func play(_ u: URL) -> TimeInterval {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+        try? session.setActive(true)
+        guard let p = try? AVAudioPlayer(contentsOf: u) else { return 0 }
+        player = p
+        p.play()
+        face?.send(["type": "say", "path": u.path, "mute": true])
+        return p.duration
+    }
+
+    func hello() {
+        if let u = once("hello", "hello.wav") { _ = play(u) }
+    }
+
+    /// 一问一答时：放完再去想怎么回答
+    func niceToHear() -> TimeInterval {
+        guard let u = once("nice", "nice.wav") else { return 0 }
+        return play(u)
+    }
+
+    /// 实时语音时：接在她第一句回答的前面
+    func niceForLive() -> Data? {
+        once("nice", "nice_24k.pcm").flatMap { try? Data(contentsOf: $0) }
+    }
+}
