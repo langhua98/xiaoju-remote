@@ -1,6 +1,6 @@
 name: Build Yuki test ipa
 
-# 素材包编译时从家里电脑拉取，编好的 ipa 只传回家里电脑（云盘太慢）。素材和 ipa 都不会出现在公开的地方。
+# 素材包编译时从家里电脑拉取，编好的 ipa 放进草稿发布（只有仓库主人登录后看得到，不要点发布）。素材和 ipa 都不会出现在公开的地方。
 on:
   workflow_dispatch:
   push:
@@ -9,7 +9,7 @@ on:
       - ".github/workflows/yukitest.yml"
 
 permissions:
-  contents: read
+  contents: write   # 只用来往草稿发布里放 ipa
 
 concurrency:
   group: yukitest-${{ github.ref }}
@@ -31,7 +31,7 @@ jobs:
       - name: Fetch the asset pack
         env:
           XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
-        run: python3 YukiTest/cloud.py fget yuki-0.5.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+        run: python3 YukiTest/cloud.py fget yuki-0.6.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
 
       - name: Pick the newest Xcode
         run: |
@@ -59,8 +59,13 @@ jobs:
           zip -qry "$GITHUB_WORKSPACE/$ipa" Payload
           echo "IPA=$ipa" >> "$GITHUB_ENV"
 
-      - name: Send the ipa home
-        # ipa 里带着素材：只传回家里电脑，不放构建附件、不发下载页、不建分享链接（本仓库公开，日志谁都能看）
+      - name: Put the ipa in a draft release
+        # ipa 里带着素材：只放草稿，不放构建附件；日志谁都能看，所以不打印任何链接
         env:
-          XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
-        run: python3 YukiTest/cloud.py fput "$IPA" "$IPA"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${IPA#YukiTest-}; version=${version%%-*}; tag="yuki-test-$version"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "Yuki 测试版 $version" --notes "自己测试用，别点发布。" >/dev/null
+          [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$tag 不是草稿，不上传"; exit 1; }
+          gh release upload "$tag" "$IPA" --clobber >/dev/null
+          shasum -a 256 "$IPA"

@@ -57,6 +57,14 @@ struct YukiOverlay: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
+        // 打字时：点画面任何空白处，或往下划，都收起键盘；这时手指不会摸到她
+        .background {
+            if typing {
+                Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                    .onTapGesture { typing = false }
+                    .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.height > 20 { typing = false } })
+            }
+        }
         .overlay(alignment: .topLeading) {
             Button { showSettings = true } label: { icon("gearshape.fill") }.padding(.leading, 12).padding(.top, 8)
         }
@@ -123,6 +131,9 @@ struct YukiOverlay: View {
                 .background(Capsule().fill(Color.black.opacity(0.38)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
 
+            if typing {
+                Button { typing = false } label: { icon("keyboard.chevron.compact.down") }.accessibilityLabel("收起键盘")
+            }
             if draft.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button { music.stop(); talk.tap() } label: { icon(micIcon, active: busy) }
             } else {
@@ -211,6 +222,7 @@ struct YukiSettings: View {
                 Section {
                     SecureField("Gemini API 密钥", text: $store.geminiKey)
                 } header: { Text("实时语音（Gemini Live）") } footer: { Text("填了就优先用它：像打电话一样，随时能插话。空着就用上面的 DeepSeek。") }
+                Section { LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
             }
             .navigationTitle("Yuki 设置")
             .navigationBarTitleDisplayMode(.inline)
