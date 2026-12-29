@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// 原作里仅有的两句原声：第一次见面打招呼、第一次听到你说话。各只放一次。
+/// 原作里仅有的两句原声：第一次见面打招呼、第一次听到你说话。各只放一次。都是 Yuki 的，阿妮没有。
 /// 声音文件在素材包里，Yuki 醒来时放到自己的文件夹，这里来取
 @MainActor
 final class YukiVoice {
@@ -11,7 +11,7 @@ final class YukiVoice {
 
     /// 第一次取返回文件，之后都是 nil
     private func once(_ key: String, _ file: String) -> URL? {
-        guard !saved.bool(forKey: "yuki.voice." + key), let u = face?.home?.appendingPathComponent("yuki_voice/" + file),
+        guard !Store.isAni, !saved.bool(forKey: "yuki.voice." + key), let u = face?.home?.appendingPathComponent("yuki_voice/" + file),
               FileManager.default.fileExists(atPath: u.path) else { return nil }
         saved.set(true, forKey: "yuki.voice." + key)
         return u

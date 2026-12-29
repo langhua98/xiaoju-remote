@@ -20,7 +20,7 @@ struct YukiDiary: View {
                 Picker("", selection: $part) { Text("日记").tag(0); Text("记忆").tag(1) }.pickerStyle(.segmented).padding()
                 if part == 0 { diary } else { facts }
             }
-            .navigationTitle("Yuki 的本子").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("\(Store.herName) 的本子").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("好") { save(); dismiss() } } }
             .onAppear { draft = memory.facts; if memory.fresh >= 3 { memory.write() } }
             .onChange(of: memory.facts) { draft = memory.facts }

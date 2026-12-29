@@ -51,7 +51,7 @@ final class YukiMemory: ObservableObject {
 
     func clearIdeas() { round += 1; ideas = [] }
 
-    private func chat(_ some: ArraySlice<Line>) -> String { some.map { "主人：\($0.me)\nYuki：\($0.her)" }.joined(separator: "\n") }
+    private func chat(_ some: ArraySlice<Line>) -> String { some.map { "主人：\($0.me)\n\(Store.herName)：\($0.her)" }.joined(separator: "\n") }
 
     private func think() {
         let mine = round, talk = chat(lines.suffix(4))
@@ -64,7 +64,7 @@ final class YukiMemory: ObservableObject {
     private func remember() {
         let old = facts, talk = chat(lines.suffix(8))
         Task {
-            guard let t = try? await ask("你负责整理 Yuki 对主人的记忆。把旧记忆和新对话合成一份：只留以后还有用的事（名字、喜好、习惯、重要的人和事、约定），对话里没说的不要编。一行一件，最多 20 行，每行不超过 30 个字。没有就只写「无」。只写记忆本身。", "旧记忆：\n\(old.isEmpty ? "无" : old)\n\n新对话：\n\(talk)") else { return }
+            guard let t = try? await ask("你负责整理 \(Store.herName) 对主人的记忆。把旧记忆和新对话合成一份：只留以后还有用的事（名字、喜好、习惯、重要的人和事、约定），对话里没说的不要编。一行一件，最多 20 行，每行不超过 30 个字。没有就只写「无」。只写记忆本身。", "旧记忆：\n\(old.isEmpty ? "无" : old)\n\n新对话：\n\(talk)") else { return }
             // 整理的这一会儿主人自己改过或者清空过，就以主人的为准
             guard facts == old, !lines.isEmpty, t != "无", !t.isEmpty else { return }
             facts = t
@@ -85,7 +85,7 @@ final class YukiMemory: ObservableObject {
         Task {
             defer { writing = false }
             do {
-                let t = try await ask("你是 Yuki，一个住在手机里的二次元女生。根据今天和主人的对话，用第一人称写一篇今天的日记，80 到 150 字，口语、真诚、有点小心思。只写对话里真的有的事。只写正文，不要日期和标题。", chat(today.suffix(40)))
+                let t = try await ask("你是 \(Store.herName)，一个住在手机里的二次元女生。根据今天和主人的对话，用第一人称写一篇今天的日记，80 到 150 字，口语、真诚、有点小心思。只写对话里真的有的事。只写正文，不要日期和标题。", chat(today.suffix(40)))
                 guard !lines.isEmpty, !t.isEmpty else { return }
                 if let p = pages.last, Calendar.current.isDateInToday(p.at) { pages.removeLast() }
                 pages.append(Page(at: Date(), text: t))

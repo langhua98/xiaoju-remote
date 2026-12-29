@@ -35,7 +35,7 @@ final class YukiCore: ObservableObject {
     /// 节日衣服自带背景；穿默认装时才用设置里选的背景
     func dress() {
         face.send(["type": "outfit", "id": store.outfit])
-        if store.outfit == "default" { face.send(["type": "bg", "id": store.background]) }
+        if ["default", "ani"].contains(store.outfit) { face.send(["type": "bg", "id": store.background]) }
     }
 
     /// 菜单里点的：马上生效，正在通话也一样；重复点同一个也重新来一次
@@ -123,7 +123,10 @@ struct YukiOverlay: View {
 
     private var watched: some View {
         layers
-        .onChange(of: store.outfit) { core.dress() }
+        .onChange(of: store.outfit) { old, new in
+            core.dress()
+            if (old == "ani") != (new == "ani") { memory.clearIdeas(); talk.newPerson() }
+        }
         .onChange(of: store.background) { core.face.send(["type": "bg", "id": store.background]) }
     }
 
@@ -208,13 +211,17 @@ struct YukiOverlay: View {
                         }
                     }
                 }
-                Menu("换装") { ForEach(Store.outfits, id: \.id) { o in Button(o.name) { core.wear(o.id) } } }
-                Menu("背景") { ForEach(Store.backgrounds, id: \.id) { b in Button(b.name) { core.place(b.id) } } }
+                Menu("换人") {
+                    Button("Yuki") { if Store.isAni { core.wear("default") } }
+                    Button("阿妮") { core.wear("ani") }
+                }
+                if !Store.isAni { Menu("换装") { ForEach(Store.wardrobe, id: \.id) { o in Button(o.name) { core.wear(o.id) } } } }
+                Menu("背景") { ForEach(Store.places, id: \.id) { b in Button(b.name) { core.place(b.id) } } }
                 Button(recorder.on ? "停止录像" : "录像", systemImage: "record.circle") { recorder.toggle() }
                 Button("停下", systemImage: "stop.circle") { core.halt() }
             } label: { icon("sparkles", active: music.mode != .off) }
 
-            TextField("和 Yuki 说点什么……", text: $draft)
+            TextField("和 \(Store.herName) 说点什么……", text: $draft)
                 .focused($typing).submitLabel(.send).onSubmit(submit)
                 .disableAutocorrection(true).foregroundColor(.white)
                 .padding(.horizontal, 16).frame(height: 42)
@@ -297,13 +304,19 @@ struct YukiSettings: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("衣服", selection: $store.outfit) {
-                        ForEach(Store.outfits.indices, id: \.self) { i in Text(Store.outfits[i].name).tag(Store.outfits[i].id) }
+                    Picker("角色", selection: Binding(get: { store.outfit == "ani" }, set: { store.outfit = $0 ? "ani" : "default" })) {
+                        Text("Yuki").tag(false)
+                        Text("阿妮").tag(true)
+                    }
+                    if store.outfit != "ani" {
+                        Picker("衣服", selection: $store.outfit) {
+                            ForEach(Store.wardrobe, id: \.id) { o in Text(o.name).tag(o.id) }
+                        }
                     }
                     Picker("背景", selection: $store.background) {
-                        ForEach(Store.backgrounds.indices, id: \.self) { i in Text(Store.backgrounds[i].name).tag(Store.backgrounds[i].id) }
+                        ForEach(Store.places, id: \.id) { b in Text(b.name).tag(b.id) }
                     }
-                } footer: { Text("万圣节装、圣诞装会自动换上配套的背景。") }
+                } footer: { Text("Yuki 的万圣节装、圣诞装会自动换上配套的背景。阿妮只有一套衣服，背景是巴黎的早晨、白天和夜晚。") }
                 Section {
                     TextField("接口地址", text: $store.llmBase).textInputAutocapitalization(.never).disableAutocorrection(true).keyboardType(.URL)
                     Picker("模型", selection: $store.llmModel) {
