@@ -19,6 +19,7 @@ final class YukiCore: ObservableObject {
         memory.store = s
         let live = talk.live
         eye.onPicture = { [weak live] jpeg in live?.sendPicture(jpeg) }
+        live.onHeard = { [weak eye] in eye?.heard() }
         dress()
         talk.warmUp()
     }

@@ -49,7 +49,12 @@ def body(t):
         ("吃爆米花", "popcorn"), ("摸头", "touch_head"), ("摸左手", "touch_hand_l"), ("摸右手", "touch_hand_r"),
     ]
 ''')
-    # 没接云台：云台、跟随的人设、工具、短指令都拿掉；视线由她自己决定；镜头里和转身重复的、和默认一样的也拿掉
+    # 没接云台：云台、跟随的人设、工具、短指令都拿掉；原作不能转身，转身也拿掉；视线由她自己决定；镜头里和默认一样的拿掉
+    t = block(t, "    屏幕里的你还能转身：[转身", "侧过身时用。\n", "")
+    t = block(t, "    屏幕里的你还能转身：主人", "turn_body 工具。\n", "")
+    t = block(t, '            "name": "turn_body"', "        ], [\n", "")
+    t = block(t, '            ("转身", [', "            ]),\n", "")
+    t = block(t, "        let turnWords =", "(Int(yaw))°\")\n        }\n", "")
     t = block(t, "    你能控制自己的身体：手机夹在大疆云台上", "你现在看不见东西（摄像头的画面不会给你），主人问你看到了什么就照实说看不见，不要编。\n", "    你看不见东西，主人问你看到了什么就照实说看不见，不要编。\n")
     t = block(t, "    你能控制自己的身体：手机夹在大疆云台上", "你现在看不见东西（摄像头的画面不会给你），主人问你看到了什么就照实说看不见，不要编。\n", "    主人打开摄像头时你会收到画面，可以说你看到了什么；没收到画面就照实说看不见，不要编。\n")
     t = block(t, '[[\n            "name": "gimbal"', '], [\n            "name": "change_outfit"', '[[\n            "name": "change_outfit"')
@@ -60,11 +65,12 @@ def body(t):
         ('"飞吻", "摆姿势", "生气"', '"飞吻", "生气"'), ('"跳舞", "慢舞", "快舞", "律动", "转圈舞"', '"跳舞", "慢舞", "快舞"'),
         ('"玩手机", "打电话", "打游戏", "看报纸", "吃爆米花", "边吃边聊"', '"玩手机", "打游戏", "看报纸", "吃爆米花"'),
         ('"摸头", "摸左手", "摸右手", "摸左腿", "摸右腿"', '"摸头", "摸左手", "摸右手"'), ("[换装 洋装]", "[换装 圣诞装]"),
-        ('emo("开心", "happy"), ', 'emo("开心", "happy"), emo("喜欢", "love"), emo("兴奋", "excited"), emo("难过", "sad"), emo("害羞", "shy"), ')])
+        ('emo("开心", "happy"), ', 'emo("开心", "happy"), emo("大笑", "great_happiness"), emo("喜欢", "love"), emo("超喜欢", "great_love"), emo("兴奋", "excited"), emo("害羞", "shy"), emo("难过", "sad"), emo("大哭", "great_sadness"), emo("烦躁", "frustration"), emo("心疼", "compassion"), emo("惊叹", "amazement"), '),
+        ('emo("疑惑", "confused"), emo("警觉", "alert")', 'emo("好奇", "curious"), emo("紧张", "alert")')])
 
 
 NAME = [("你是云来（Yunlai Robot），一个住在手机屏幕里的数字生命体", "你是 Yuki，一个住在手机屏幕里的二次元女生")]
-MOODS = ["happy", "surprised", "confused", "alert", "sad", "angry", "shy", "love", "excited", "curious"]
+MOODS = ["happy", "surprised", "confused", "alert", "sad", "angry", "shy", "love", "excited", "curious", "great_happiness", "great_sadness", "great_love", "frustration", "compassion", "amazement"]
 
 
 QUIT = [("，云台是你的身体。", "。"), (' + "\\n云台现在的状态：" + gimbal.stateText()', " + YukiMemory.shared.prompt")]
@@ -95,6 +101,8 @@ def live(t):
     @Published var muted = false { didSet { gateMic(open: phase != .speaking) } }
     /// 摄像头开着
     var watching = false
+    /// 你开口说话了（给她看摄像头时，趁这时补一张新的）
+    var onHeard: (() -> Void)?
 
     /// 摄像头的一张图
     func sendPicture(_ jpeg: Data) {
@@ -102,6 +110,7 @@ def live(t):
         send(["realtimeInput": ["video": ["data": jpeg.base64EncodedString(), "mimeType": "image/jpeg"]]])
     }
 """),
+        ("            heard += t\n            lastActivity = Date()\n", "            heard += t\n            lastActivity = Date()\n            onHeard?()\n"),
         ("mic?.muted = !voiceProcessing && !open", "mic?.muted = muted || (!voiceProcessing && !open)"),
         ("        engine = e; player = p; mic = pipe\n", "        engine = e; player = p; mic = pipe\n        gateMic(open: phase != .speaking)\n"),
         ("        phase = .connecting\n        ending = false\n", "        phase = .connecting\n        ending = false\n        muted = false\n"),

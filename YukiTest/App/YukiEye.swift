@@ -3,7 +3,7 @@ import CoreImage
 import ReplayKit
 import SwiftUI
 
-/// 实时语音时给她看的摄像头：每秒发一张小图。只在打开时用，不保存。
+/// 实时语音时给她看的摄像头：打开时发一张，之后你开口说话时再发，最多 15 秒一张（和原作一样）。不保存。
 final class YukiEye: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     @Published private(set) var on = false
     @Published private(set) var front = true
@@ -14,7 +14,8 @@ final class YukiEye: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleB
     private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "yuki.eye")
     private let ci = CIContext()
-    private var last = Date.distantPast      // 只在 queue 上用
+    private var last = Date.distantPast      // 这两个只在 queue 上用
+    private var want: Date?                  // 到这个时间就发一张
 
     func toggle() { on ? stop() : start() }
 
@@ -58,12 +59,13 @@ final class YukiEye: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleB
             if let c = self.output.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
             s.commitConfiguration()
             if !s.isRunning { s.startRunning() }
+            self.want = Date().addingTimeInterval(0.7)      // 刚打开的头几张是黑的，等它亮起来
         }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard Date().timeIntervalSince(last) >= 1, let px = CMSampleBufferGetImageBuffer(buffer) else { return }
-        last = Date()
+        guard let at = want, Date() >= at, let px = CMSampleBufferGetImageBuffer(buffer) else { return }
+        last = Date(); want = nil
         guard let jpeg = ci.jpegRepresentation(of: CIImage(cvPixelBuffer: px), colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:]) else { return }
         DispatchQueue.main.async { if self.on { self.onPicture?(jpeg) } }
     }
