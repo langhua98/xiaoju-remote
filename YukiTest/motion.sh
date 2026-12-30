@@ -14,10 +14,11 @@ curl -fsSL --retry 5 -o Motion/lib.zip https://github.com/google-ai-edge/LiteRT/
 echo "0fb8e5ff99cf2f566655f611589f8b02147670f67ed1ee9e23aa9318c8c7c0b7  Motion/lib.zip" | shasum -a 256 -c -
 unzip -q Motion/lib.zip -d Motion/lib
 mv "$(find Motion/lib -type d -name 'TensorFlowLiteC.xcframework' | head -1)" Motion/TensorFlowLiteC.xcframework
-bin=$(find Motion/TensorFlowLiteC.xcframework -path '*ios-arm64/*' -type f -name TensorFlowLiteC | head -1)
+bin=$(find Motion/TensorFlowLiteC.xcframework -path '*/ios-arm64*' ! -path '*simulator*' -type f -name TensorFlowLiteC | head -1)
+[ -s "$bin" ] || { echo "::error::没找到手机用的推理库"; exit 1; }
 file "$bin"
-nm -gU "$bin" 2>/dev/null | grep -c '_TfLiteInterpreterInvoke$' >/dev/null || { echo "::error::推理库里没有要用的函数"; exit 1; }
-if file "$bin" | grep -q 'ar archive'; then
+{ nm -g "$bin" 2>/dev/null || true; } | grep -c ' T _TfLiteInterpreterInvoke$' >/dev/null || { echo "::error::推理库里没有要用的函数"; exit 1; }
+if file "$bin" | grep -c 'ar archive' >/dev/null; then
   python3 - <<'PY'
 s = open("project.yml", encoding="utf8").read()
 assert s.count("embed: true ") == 1
