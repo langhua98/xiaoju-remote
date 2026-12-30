@@ -31,7 +31,7 @@ final class YukiBgm: ObservableObject {
 
     /// 现在该放哪首；不该放就是空的
     private func wanted(_ c: YukiCore) -> String {
-        guard on, volume > 0.01, c.music.mode == .off, UIApplication.shared.applicationState == .active else { return "" }
+        guard on, volume > 0.01, !YukiVoice.shared.playing, c.music.mode == .off, UIApplication.shared.applicationState == .active else { return "" }
         if Store.isAni { return aniSong.isEmpty ? "" : "bgm_ani_" + aniSong }
         return ["halloween", "christmas"].contains(c.store.outfit) ? "bgm_yuki_" + c.store.outfit : ""
     }

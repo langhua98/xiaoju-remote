@@ -133,6 +133,7 @@ struct YukiOverlay: View {
         .onChange(of: store.outfit) { old, new in
             core.dress()
             if (old == "ani") != (new == "ani") { memory.clearIdeas(); talk.newPerson() }
+            if old == "ani" && live.phase == .off && talk.phase == .idle && music.mode == .off { YukiVoice.shared.hello() }     // 换回她：打个招呼
         }
         .onChange(of: store.background) { core.face.send(["type": "bg", "id": store.background]) }
     }

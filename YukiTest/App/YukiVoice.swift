@@ -1,6 +1,7 @@
 import AVFoundation
 
 /// 原作里仅有的两句原声：第一次见面打招呼、第一次听到你说话。各只放一次。都是 Yuki 的，阿妮没有。
+/// 还有选角色画面里那句 Hello lo，每次打开、换回她时放。
 /// 声音文件在素材包里，Yuki 醒来时放到自己的文件夹，这里来取
 @MainActor
 final class YukiVoice {
@@ -18,9 +19,9 @@ final class YukiVoice {
     }
 
     /// 放一句，她同时对口型。返回多少秒
-    private func play(_ u: URL) -> TimeInterval {
+    private func play(_ u: URL, quiet: Bool = false) -> TimeInterval {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+        if quiet { try? session.setCategory(.ambient, mode: .default) } else { try? session.setCategory(.playback, mode: .default, options: .mixWithOthers) }     // quiet：手机静音时不响
         try? session.setActive(true)
         guard let p = try? AVAudioPlayer(contentsOf: u) else { return 0 }
         player = p
@@ -29,8 +30,13 @@ final class YukiVoice {
         return p.duration
     }
 
+    var playing: Bool { player?.isPlaying == true }
+
+    /// 第一次见面说 Hi, I'm Yuki，以后都是 Hello lo
     func hello() {
-        if let u = once("hello", "hello.wav") { _ = play(u) }
+        if let u = once("hello", "hello.wav") { _ = play(u); return }
+        guard !Store.isAni, let u = face?.home?.appendingPathComponent("yuki_voice/greet.wav"), FileManager.default.fileExists(atPath: u.path) else { return }
+        _ = play(u, quiet: true)
     }
 
     /// 一问一答时：放完再去想怎么回答
