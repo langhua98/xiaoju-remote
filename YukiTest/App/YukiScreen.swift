@@ -8,6 +8,7 @@ final class YukiCore: ObservableObject {
     let face = FaceBridge()
     let talk: Talk
     let music: MusicBox
+    let tunes: XiaojuMusic
     let memory = YukiMemory.shared
     let eye = YukiEye()
     let recorder = YukiRecorder()
@@ -17,6 +18,7 @@ final class YukiCore: ObservableObject {
         let s = store, f = face
         talk = Talk(store: s, face: f, gimbal: Gimbal()) { print("[Yuki] \($0)") }
         music = MusicBox(face: f)
+        tunes = XiaojuMusic(music: music)
         cool = YukiCool(face: f)
         memory.store = s
         let live = talk.live
@@ -55,6 +57,7 @@ struct YukiOverlay: View {
     @ObservedObject var talk: Talk
     @ObservedObject var live: LiveTalk
     @ObservedObject var music: MusicBox
+    @ObservedObject var tunes: XiaojuMusic
     @ObservedObject var memory: YukiMemory
     @ObservedObject var eye: YukiEye
     @ObservedObject var recorder: YukiRecorder
@@ -64,6 +67,7 @@ struct YukiOverlay: View {
     @State private var draft = ""
     @State private var showSettings = false
     @State private var pickSong = false
+    @State private var showTunes = false
     @FocusState private var typing: Bool
 
     init(core: YukiCore) {
@@ -72,6 +76,7 @@ struct YukiOverlay: View {
         talk = core.talk
         live = core.talk.live
         music = core.music
+        tunes = core.tunes
         memory = core.memory
         eye = core.eye
         recorder = core.recorder
@@ -84,6 +89,7 @@ struct YukiOverlay: View {
             captions.allowsHitTesting(false)
             if !memory.ideas.isEmpty && !typing && music.mode == .off { ideas }
             if live.phase != .off { callBar }
+            if tunes.now != nil && (tunes.phase != .idle) && !typing { TuneBar(tunes: tunes) { tunes.stop() } }
             bar
             Text(hint).font(.caption2).foregroundColor(.white.opacity(0.45)).allowsHitTesting(false)
         }
@@ -134,6 +140,7 @@ struct YukiOverlay: View {
         watched
         .sheet(isPresented: $showDiary) { YukiDiary(memory: memory) { talk.forget() } }
         .sheet(isPresented: $showSettings) { YukiSettings(store: store, memory: memory, stayOn: $stayOn) { core.face.send(["type": "panel"]) } }
+        .sheet(isPresented: $showTunes) { XiaojuMusicView(tunes: tunes) { quiet() } }
         .fileImporter(isPresented: $pickSong, allowedContentTypes: [.audio]) { r in
             guard case .success(let url) = r else { return }
             quiet()
@@ -198,8 +205,9 @@ struct YukiOverlay: View {
     private var bar: some View {
         HStack(spacing: 8) {
             Menu {
+                Button("小橘音乐", systemImage: "music.note.list") { showTunes = true }
                 if music.mode == .off {
-                    Button("放一首歌给她跳", systemImage: "music.note") { pickSong = true }
+                    Button("放手机里存的歌", systemImage: "music.note") { pickSong = true }
                     Button("听外面的歌", systemImage: "ear") { quiet(); music.listen() }
                 } else {
                     Button("不听歌了", systemImage: "stop.fill") { music.stop() }
@@ -247,6 +255,14 @@ struct YukiOverlay: View {
         memory.clearIdeas()
         // 放歌时说话会抢声音，先停歌；「跳舞」这类短指令不算说话
         let quick = RobotBody.quickCommand(text)
+        if quick == nil, live.phase == .off {       // 「放一首晴天」：歌库里有就直接放
+            Task {
+                if await tunes.ask(text) { quiet(); return }
+                music.stop()
+                talk.typed(text)
+            }
+            return
+        }
         if quick == nil || quick?.msg["type"] as? String == "body" { music.stop() }     // body 就是「停下」
         talk.typed(text)
     }
@@ -265,7 +281,7 @@ struct YukiOverlay: View {
 
     private var hint: String {
         switch music.mode {
-        case .song(let name): return "正在放：\(name)"
+        case .song(let name), .tune(let name): return "正在放：\(name)"
         case .mic: return "在听外面的歌"
         case .off: break
         }

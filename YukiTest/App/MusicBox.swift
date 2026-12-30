@@ -1,10 +1,10 @@
 import AVFoundation
 import Foundation
 
-/// 听歌：放手机里的一首歌，或者用麦克风听外面的歌。声音每 0.25 秒切一段交给 Yuki 数拍子，她跟着跳。
+/// 听歌：放小橘音乐的歌、放手机里的一首歌，或者用麦克风听外面的歌。声音每 0.25 秒切一段交给 Yuki 数拍子，她跟着跳。
 @MainActor
 final class MusicBox: ObservableObject {
-    enum Mode: Equatable { case off, song(String), mic }
+    enum Mode: Equatable { case off, song(String), tune(String), mic }
     @Published private(set) var mode: Mode = .off
     @Published var problem = ""
 
@@ -13,6 +13,9 @@ final class MusicBox: ObservableObject {
     private var node: AVAudioPlayerNode?
     private var tapped: AVAudioNode?
     private var round = 0
+    private var tune: TunePlayer?
+    /// 歌停了，不管是谁停的
+    var onStop: (() -> Void)?
 
     init(face: FaceBridge) { self.face = face }
 
@@ -53,6 +56,44 @@ final class MusicBox: ObservableObject {
             Task { @MainActor in self?.loop(file, mine) }
         }
     }
+
+    /// 边下边放网上的一首歌（小橘音乐）
+    func stream(_ url: URL, type: String?, name: String, onEvent: @escaping (TunePlayer.Event) -> Void) {
+        end()       // 不经过 onStop：这是换歌，不是停
+        let mine = round
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(true)
+        mode = .tune(name)
+        tune = TunePlayer(url: url, type: type, onSound: { [weak self] data, rate in
+            Task { @MainActor in
+                guard let self = self, mine == self.round, !self.tunePaused else { return }
+                self.face.sendSound(data, rate: rate, mic: false)
+            }
+        }, onEvent: { [weak self] event in
+            guard let self = self, mine == self.round else { return }
+            if case .playing = event { self.tunePaused = false } else if !self.tunePaused { self.tunePaused = true; self.hush(mine) }
+            onEvent(event)
+        })
+    }
+
+    private var tunePaused = true
+
+    /// 暂停或卡住时接着送静音：她会停下，但拍子还记着，接着放马上就能跳。半分钟还没接着放才算停
+    private func hush(_ mine: Int) {
+        Task {
+            let rate = 22050.0, still = Data(count: Int(rate / 4) * 2)
+            for _ in 0..<120 {
+                guard mine == round, tunePaused else { return }
+                face.sendSound(still, rate: rate, mic: false)
+                try? await Task.sleep(for: .seconds(0.25))
+            }
+            if mine == round, tunePaused { face.send(["type": "music", "source": "stop"]) }
+        }
+    }
+
+    func pauseTune() { tune?.pause() }
+    func resumeTune() { tune?.resume() }
 
     func listen() {
         stop()
@@ -96,9 +137,15 @@ final class MusicBox: ObservableObject {
         tapped = n
     }
 
-    func stop() {
+    func stop() { end(); onStop?() }
+
+    private func end() {
         round += 1
-        guard engine != nil || tapped != nil else { mode = .off; return }
+        let hadTune = tune != nil
+        tune?.close()
+        tune = nil
+        tunePaused = true
+        guard engine != nil || tapped != nil || hadTune else { mode = .off; return }
         tapped?.removeTap(onBus: 0)
         tapped = nil
         node?.stop()
@@ -111,7 +158,7 @@ final class MusicBox: ObservableObject {
 }
 
 /// 把声音并成单声道、16 位，攒够 0.25 秒交出去一次。只在录音线程上用
-private final class SoundCutter {
+final class SoundCutter {
     private let want: Int
     private let out: (Data) -> Void
     private var data = Data()
