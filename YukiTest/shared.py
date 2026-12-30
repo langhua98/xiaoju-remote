@@ -140,16 +140,147 @@ def talk(t):
             if self.phase == .thinking { self.respond(to: text) }
         }
 """)])
+    t = swap(t, [
+        ("        live.onFail = { [weak self] _ in\n            guard let self = self else { return }\n", """        live.onFail = { [weak self] _ in
+            guard let self = self else { return }
+            if let line = self.live.takeLine() { self.respond(to: line); return }   // 打的那句话还没回答
+"""),
+        ("        phase = .idle\n        respond(to: text)\n", """        phase = .idle
+        if live.homeReady { live.start(line: text); return }   // 家里电脑能用：用她自己的声音回答
+        respond(to: text)
+"""),
+    ])
     return re.sub(r'static let emotions: Set<String> = \[[^\]]*\]', 'static let emotions: Set<String> = ["neutral", ' + ", ".join(f'"{m}"' for m in MOODS) + "]", t)
 
 
+HOME = [
+    ("    private var socket: URLSessionWebSocketTask?\n", """    /// 这一通打给家里电脑（由纪自己的声音）；不是的话就是 Gemini
+    @Published private(set) var atHome = false
+    /// 家里电脑正在把模型装进内存
+    @Published private(set) var waking = false
+    /// 打字开始的通话：麦克风先关着，没动静就自己挂
+    @Published private(set) var quietCall = false
+    /// 要让你知道的一句话，几秒后消失
+    @Published private(set) var notice = ""
+    private var firstLine: String?        // 接通后先发这一句，不打招呼
+    private var waits = 0
+    private var mood = "happy"            // 家里电脑说的这一轮的心情
+    private var dial = 0                  // 第几通，上一通留下的计时不算数
+    private var lastMessage = Date()
+
+    private var hasGemini: Bool { !store.geminiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// 家里电脑只有由纪的声音，阿妮还走原来的路
+    var homeReady: Bool { !Store.isAni && YukiHome.shared.request != nil }
+
+    /// 没发出去的那句话，交给普通模式回答
+    func takeLine() -> String? {
+        defer { firstLine = nil }
+        return firstLine
+    }
+
+    private func tell(_ s: String) {
+        notice = s
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if self?.notice == s { self?.notice = "" }
+        }
+    }
+
+    private var socket: URLSessionWebSocketTask?
+"""),
+    ("    var available: Bool { !store.geminiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }\n", "    var available: Bool { homeReady || hasGemini }\n"),
+    ("    func start() {\n        guard phase == .off, available else { return }\n", """    /// line：打字开始的，接通后先发这句。skipHome：家里刚才没连上，这一通不再试
+    func start(line: String? = nil, skipHome: Bool = false) {
+        guard phase == .off, skipHome ? hasGemini : available else { return }
+        atHome = homeReady && !skipHome
+        dial += 1
+        waking = false; waits = 0; mood = "happy"; lastMessage = Date(); caption = ""
+"""),
+    ("        muted = false\n        heard = \"\"; said = \"\"\n", "        muted = line != nil\n        quietCall = line != nil\n        firstLine = line\n        heard = \"\"; said = \"\"\n"),
+    ("        guard phase != .off else { return }\n        phase = .off\n", "        guard phase != .off else { return }\n        phase = .off\n        waking = false; quietCall = false; firstLine = nil\n"),
+    ("        log(\"实时语音连不上：\\(reason)\")\n        stop()\n", """        log("实时语音连不上：\\(reason)")
+        let line = firstLine, home = atHome && !reason.hasPrefix("麦克风")
+        stop()
+        firstLine = line
+        if home {
+            tell(reason.contains("配对码不对") ? "家里电脑说配对码不对，先用别的声音" : "家里电脑没连上，先用别的声音")
+            if hasGemini { return start(line: line, skipHome: true) }     // 只试一次，Gemini 再不行就退回普通模式
+        }
+"""),
+    ("    private func connect() async {\n        let key =", """    private func connect() async {
+        let mine = dial
+        if atHome {
+            guard let r = YukiHome.shared.request else { return fail("地址不对") }
+            modelName = "家里电脑"
+            hook(URLSession.shared.webSocketTask(with: r))
+            let her: [String: Any] = ["actions": Body.actionNames, "outfits": Body.outfitNames, "memory": YukiMemory.shared.prompt]
+            send(["setup": ["model": "home", "yuki": her] as [String: Any]])
+            return watch(mine)
+        }
+        let key ="""),
+    ("        } catch {\n            return fail(error.localizedDescription)\n        }\n        guard phase == .connecting else { return }\n", """        } catch {
+            guard phase == .connecting, dial == mine else { return }
+            return fail(error.localizedDescription)
+        }
+        guard phase == .connecting, dial == mine else { return }
+"""),
+    ("        let ws = URLSession.shared.webSocketTask(with: url)\n        ws.maximumMessageSize = 8 << 20\n        socket = ws\n        ws.resume()\n        receive()\n", "        hook(URLSession.shared.webSocketTask(with: url))\n"),
+    ("    /// 问谷歌：这个密钥能用哪些", """    private func hook(_ ws: URLSessionWebSocketTask) {
+        ws.maximumMessageSize = 8 << 20
+        socket = ws
+        lastMessage = Date()
+        ws.resume()
+        receive()
+    }
+
+    /// 10 秒没有任何回音、或者总共 3 分钟还没接通，就算连不上（家里电脑装模型时每 2 秒会说一声）
+    private func watch(_ mine: Int) {
+        let began = Date()
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self = self, self.dial == mine, self.phase == .connecting else { return }
+                if Date().timeIntervalSince(self.lastMessage) > 10 { return self.fail("10 秒没连上") }
+                if Date().timeIntervalSince(began) > 180 { return self.fail("等了 3 分钟还没好") }
+            }
+        }
+    }
+
+    /// 问谷歌：这个密钥能用哪些"""),
+    ("        socket?.receive { [weak self] result in\n            Task { @MainActor in\n                guard let self = self, self.socket != nil else { return }\n", "        guard let ws = socket else { return }\n        ws.receive { [weak self] result in\n            Task { @MainActor in\n                guard let self = self, self.socket === ws else { return }     // 上一通留下的不管\n"),
+    ("self.log(\"实时语音断开：\\(detail)\"); self.stop() }", "self.log(\"实时语音断开：\\(detail)\"); if self.atHome { self.tell(\"和家里电脑断开了\") }; self.stop() }"),
+    ("        msgCount += 1\n", "        msgCount += 1\n        lastMessage = Date()\n"),
+    ("        if obj[\"setupComplete\"] != nil { ready() }\n", "        if obj[\"yukiWait\"] != nil { waits += 1; waking = waits > 1; return }\n        if obj[\"setupComplete\"] != nil { waking = false; ready() }\n"),
+    ("        if (sc[\"interrupted\"] as? Bool) == true { interrupted() }\n", """        if (sc["interrupted"] as? Bool) == true { interrupted() }
+        if let m = sc["mood"] as? String, Chat.emotions.contains(m) {
+            mood = m
+            if phase == .speaking { face.send(["type": "robot_state", "state": "speaking", "emotion": m]) }
+        }
+"""),
+    ("        // 先让她打个招呼：", "        if let line = firstLine { firstLine = nil; sendText(line) } else {\n        // 先让她打个招呼："),
+    ("用一句很短的话跟主人打个招呼。）\"]]]], \"turnComplete\": true]])\n", "用一句很短的话跟主人打个招呼。）\"]]]], \"turnComplete\": true]])\n        }\n"),
+    ("        heard = \"\"; said = \"\"\n        usedOutfitTool = false\n", "        heard = \"\"; said = \"\"; mood = \"happy\"\n        usedOutfitTool = false\n"),
+    ("\"state\": \"speaking\", \"emotion\": \"happy\"]", "\"state\": \"speaking\", \"emotion\": mood]"),
+]
+
+
 def live(t):
-    """加上静音、给她看摄像头、记忆"""
+    """加上静音、给她看摄像头、记忆、家里电脑"""
     t = persona(t)
+    a = t.index("        // 10 秒还没 setupComplete"); b = t.index("        }\n", a) + len("        }\n")     # 换成会认「哪一通」的计时
+    t = t[:a] + "        watch(mine)\n" + t[b:]
+    t = extras(t)
+    for a, b in HOME:
+        assert t.count(a) == 1, f"要换的地方有 {t.count(a)} 处：" + a[:60]
+        t = t.replace(a, b)
+    return t
+
+
+def extras(t):
     return swap(t, NAME + QUIT + [
         ('    var onFail: ((String) -> Void)?\n', """    var onFail: ((String) -> Void)?
     /// 静音：她照样说话，但听不到你
-    @Published var muted = false { didSet { gateMic(open: phase != .speaking) } }
+    @Published var muted = false { didSet { if !muted { quietCall = false }; gateMic(open: phase != .speaking) } }
     /// 你用嘴说过话了（打字不算）
     private var spoke = false
     /// 摄像头开着
@@ -168,7 +299,7 @@ def live(t):
         ("mic?.muted = !voiceProcessing && !open", "mic?.muted = muted || (!voiceProcessing && !open)"),
         ("        engine = e; player = p; mic = pipe\n", "        engine = e; player = p; mic = pipe\n        gateMic(open: phase != .speaking)\n"),
         ("        phase = .connecting\n        ending = false\n", "        phase = .connecting\n        ending = false\n        muted = false\n"),
-        ("                guard self.phase == .listening else { return }\n                if Date()", "                if self.muted || self.watching { self.lastActivity = Date() }   // 静音、看摄像头时不算没人说话\n                guard self.phase == .listening else { return }\n                if Date()"),
+        ("                guard self.phase == .listening else { return }\n                if Date()", "                if (self.muted && !self.quietCall) || self.watching { self.lastActivity = Date() }   // 静音、看摄像头时不算没人说话\n                guard self.phase == .listening else { return }\n                if Date()"),
         ('            "tools": [Body.toolDeclaration],\n', '            "tools": [Body.toolDeclaration],\n            "contextWindowCompression": ["slidingWindow": [String: Any]()],   // 开摄像头时不压缩的话两分钟就断\n'),
         ('        if !s.isEmpty { log("回答：\\(s)") }\n', '        if !s.isEmpty { log("回答：\\(s)") }\n        YukiMemory.shared.heard(me: h, her: s)\n'),
     ])

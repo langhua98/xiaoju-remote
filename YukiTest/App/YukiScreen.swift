@@ -181,7 +181,7 @@ struct YukiOverlay: View {
     private var callBar: some View {
         HStack(spacing: 10) {
             Button { live.muted.toggle() } label: { icon(live.muted ? "mic.slash.fill" : "mic.fill", active: live.muted) }.accessibilityLabel(live.muted ? "取消静音" : "静音")
-            Button { eye.toggle() } label: { icon(eye.on ? "video.fill" : "video.slash.fill", active: eye.on) }.accessibilityLabel(eye.on ? "关掉摄像头" : "打开摄像头给她看")
+            if !live.atHome { Button { eye.toggle() } label: { icon(eye.on ? "video.fill" : "video.slash.fill", active: eye.on) }.accessibilityLabel(eye.on ? "关掉摄像头" : "打开摄像头给她看") }   // 家里电脑那边看不见画面
             if eye.on { Button { eye.flip() } label: { icon("arrow.triangle.2.circlepath.camera") }.accessibilityLabel("切换前后镜头") }
         }
     }
@@ -280,15 +280,16 @@ struct YukiOverlay: View {
     }
 
     private var hint: String {
+        if !live.notice.isEmpty { return live.notice }
         switch music.mode {
         case .song(let name), .tune(let name): return "正在放：\(name)"
         case .mic: return "在听外面的歌"
         case .off: break
         }
         switch live.phase {
-        case .connecting: return "正在连实时语音"
-        case .listening: return live.muted ? "已静音，她听不到你" : "实时对话中，直接说话"
-        case .speaking: return "直接说话就能打断她"
+        case .connecting: return live.waking ? "正在叫醒她，第一次要等一会儿" : live.atHome ? "正在连家里电脑" : "正在连实时语音"
+        case .listening: return live.quietCall ? "麦克风关着，点上面的麦克风就能说话" : live.muted ? "已静音，她听不到你" : "实时对话中，直接说话"
+        case .speaking: return live.muted ? "她在说话" : "直接说话就能打断她"
         case .off: break
         }
         switch talk.phase {
@@ -312,6 +313,7 @@ struct YukiOverlay: View {
 struct YukiSettings: View {
     @ObservedObject var store: Store
     @ObservedObject var memory: YukiMemory
+    @ObservedObject var home = YukiHome.shared
     @Binding var stayOn: Bool
     let panel: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -334,6 +336,10 @@ struct YukiSettings: View {
                     }
                 } footer: { Text("Yuki 的万圣节装、圣诞装会自动换上配套的背景。阿妮只有一套衣服，背景是巴黎的早晨、白天和夜晚。") }
                 Section {
+                    TextField("地址", text: $home.base).textInputAutocapitalization(.never).disableAutocorrection(true).keyboardType(.URL)
+                    SecureField("配对码", text: $home.code)
+                } header: { Text("家里电脑（她自己的声音）") } footer: { Text("填了配对码，和 Yuki 打字、通话都先用家里的电脑，电脑要开着。连不上时自动用下面的。阿妮不用这个。") }
+                Section {
                     TextField("接口地址", text: $store.llmBase).textInputAutocapitalization(.never).disableAutocorrection(true).keyboardType(.URL)
                     Picker("模型", selection: $store.llmModel) {
                         ForEach(Store.llmModels, id: \.id) { m in Text(m.name).tag(m.id) }
@@ -342,7 +348,7 @@ struct YukiSettings: View {
                 } header: { Text("对话（DeepSeek）") } footer: { Text("和 Vania 里填的是同一种密钥。两个 App 分开存，这里要再填一次。") }
                 Section {
                     SecureField("Gemini API 密钥", text: $store.geminiKey)
-                } header: { Text("实时语音（Gemini Live）") } footer: { Text("填了就优先用它：像打电话一样，随时能插话。空着就用上面的 DeepSeek。") }
+                } header: { Text("实时语音（Gemini Live）") } footer: { Text("没用家里电脑时优先用它：像打电话一样，随时能插话。空着就用上面的 DeepSeek。") }
                 Section {
                     Toggle("回复建议", isOn: $memory.ideasOn)
                     Toggle("后台继续聊", isOn: $stayOn)
