@@ -8,9 +8,11 @@ import { TwistHelpers, Correctives, Gaze, FootFix, AnimBase } from './rig.js';
 import { SpringSystem, findSpringBones, FOLLOW, FOLLOW_NO_HAIR } from './spring.js';
 import { Motion, BANNED } from './motion.js';
 import { addDanceClips } from './dances.js';
+import { GARMENTS, dressUp } from './garment.js';
 
-// 衣服 id → 模型文件。default 是第一套；以前存的旧 id（heibai、yeye）也回到第一套
-export const OUTFITS = { default: 'models/Yuki_outfit1.glb', outfit2: 'models/Yuki_outfit2.glb', sporty: 'models/Yuki_sporty.glb' };
+// 衣服 id → 模型文件。default 是第一套；以前存的旧 id（heibai、yeye）也回到第一套。
+// hoodie（卫衣）是单独做的：用校服的模型当底子，加载后换上 outfits/hoodie.glb（见 garment.js）
+export const OUTFITS = { default: 'models/Yuki_outfit1.glb', outfit2: 'models/Yuki_outfit2.glb', sporty: 'models/Yuki_sporty.glb', hoodie: GARMENTS.hoodie.base };
 
 // 模型文件本身的错位，加载时改回来。
 // outfit2（洋装）：身体、外套、裙子的顶点整体比骨架高 6.25 厘米（和第一套比：同一双手的手腕顶点 1.115 对 1.053，
@@ -92,10 +94,15 @@ function trimTracks(root, clips) {
 /// 加载一套衣服。cfg：{ tex, toon, outline, spring, helpers }
 export function loadAvatar(id, cfg) {
   const file = OUTFITS[id] || OUTFITS.default;
+  const garment = GARMENTS[id];
   return new Promise((ok, fail) => {
-    loader.load(file, (gltf) => {
+    // 新衣服和底子一起下载；它先失败的话直接报错，不等底子
+    const piece = garment ? loader.loadAsync(garment.file) : null;
+    if (piece) piece.catch(fail);
+    loader.load(file, async (gltf) => {
       try {
         const root = gltf.scene;
+        if (piece) dressUp(root, (await piece).scene, garment);   // 要在缩贴图、换卡通材质之前
         shrinkTextures(root, cfg.tex);
         const meshFix = MESH_FIX[id] || { meshes: [] };
         for (const fix of meshFix.meshes) {

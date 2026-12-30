@@ -170,7 +170,7 @@ def main():
                 cmd["ms"] = int(a.hold * 1000)
         elif r == "outfit":
             if not a.name:
-                sys.exit("robot outfit 要用 --name（校服 / 洋装，或 default / outfit2）")
+                sys.exit("robot outfit 要用 --name（校服 / 洋装 / 运动装 / 卫衣，或 default / outfit2 / sporty / hoodie）")
             cmd["name"] = a.name
         elif r == "view":
             for k in ("shot", "orbit", "tilt"):

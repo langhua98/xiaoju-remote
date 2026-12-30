@@ -2,6 +2,8 @@
 
 本仓库放「小橘遥控」的两个**被控端**：根目录是 **iPhone 被控端**（Vania，从 `langhua98/meta-work` 的 `src/xiaoju-remote-ios/` 拆出来），`android/` 是 **安卓被控端**（2026-11 从 meta-work 的 `src/xiaoju-remote-android/` 搬过来，带着提交历史）。仓库主人是 William，用中文交流。
 
+> **Vania 的安卓版在单独的仓库 `langhua98/vania-android`**（Kotlin，照着这里的 iPhone 版一批一批重写）。这里的 `Robot/live2d`（3D 角色网页）是两边共用的源头：改了角色、重新打包 `yuki.js` 以后，到那边跑 `sh scripts/sync-face.sh <本仓库路径>` 同步过去。iPhone 版的行为、提示词、标签改了，那边也要跟着改。
+
 > Yunlai 机器人（机器人模式：3D 角色 Yuki、对话、语音、云台）的总览见 [YUNLAI_ROBOT.md](YUNLAI_ROBOT.md)。
 
 ## 这个 App 是干什么的
@@ -119,7 +121,7 @@ iPhone 夹在大疆 OM 手机云台上就是机器人的身体。协议来自 `l
 | `turn` | `yaw` 或 `by` 或 `direction`+`degrees` | 身体转身（不是云台）。`yaw` 转到某个朝向（-180～180，0 面向屏幕，正 = 转向屏幕右边，180 背对）；`by` 在现在的基础上再转；`direction` 是 `left`（她的左边）/ `right` / `back` / `center`。身体转开时她会回头看着屏幕前的人 |
 | `look` | `x`、`y`、`ms` 或 `free` | 看哪里。`x`、`y` 是 -1～1（正 = 屏幕右、下），`ms` 保持多久（默认 10 秒，0 一直看），`"free": true` 放开 |
 | `emotion` | `name`、`ms` | 表情：`neutral` `happy` `alert` `surprised` `confused`；带 `ms` 是临时的 |
-| `outfit` | `name` 或 `id` | 换装：校服（`default`）/ 洋装（`outfit2`）/ 运动装（`sporty`） |
+| `outfit` | `name` 或 `id` | 换装：校服（`default`）/ 洋装（`outfit2`）/ 运动装（`sporty`）/ 卫衣（`hoodie`） |
 | `bg` | `name` 或 `id` | 背景：`auto`（卧室跟着时间变）/ `room_dawn` / `room_day` / `room_night` / `gothic`（哥特大厅）/ `city`（城市夜景），中文名也行 |
 | `say` | `text`、`emotion` | 让她说一句话（用语音合成），`text` 里可以带 `[动作 挥手]` 这样的标签。实时语音聊天进行中不插话 |
 | `reset` | — | 回到默认：自动镜头、面向屏幕、视线放开、平静、停下动作 |
@@ -140,6 +142,7 @@ iPhone 夹在大疆 OM 手机云台上就是机器人的身体。协议来自 `l
 - `App/Commands.swift`：硬件指令，用到 AVFoundation 和 CoreLocation。
 - `App/Duml.swift`：大疆 DUML 协议（帧、CRC、拆帧、速度指令、姿态解算）。只用 Foundation。
 - `App/Gimbal.swift`：用 iOS 蓝牙连大疆 OM 云台，速度驱动、按姿态闭环转到指定角度、`gimbal` 指令。`aim` 是给大模型和聊天框用的转动（右、上为正，软限位，先快后准），`Owner` 是谁在控制。
+- `App/Eyes.swift`：她的眼睛。拍一张照片变成文字交给聊天的大模型：默认用手机自带的 Vision，填了「眼睛」模型就问它。默认关。
 - `App/Follow.swift`：跟着人转。前摄 + 系统自带的 Vision 在手机本地找人脸，驱动云台；默认关，开着时屏幕上有摄像头提示。
 - `App/Body.swift`：大模型怎么控制身体：回答里的标签和 Gemini 的工具（云台、换装、动作、转身、镜头）、聊天框短指令、快捷菜单。云台的计划和进度见 `Robot/GIMBAL_MODEL_PLAN.md`。
 - `Tests/main.swift`：DUML 协议自测，编译前在 Mac 上跑（`swiftc App/Duml.swift Tests/main.swift`）。

@@ -219,7 +219,8 @@ const shared = {
 };
 
 /// mode：'' 正常、'outline' 描边、'cast' 刘海的投影、'eyeshadow' 眼睛上沿的阴影片
-function makeMaterial(src, kind, mode) {
+/// clothTuck：这件衣服自带「深度后退」数据（见 takeClothTuck）
+function makeMaterial(src, kind, mode, clothTuck = false) {
   const k = TOON.kinds[kind];
   const outline = mode === 'outline', flat = mode === 'cast' || mode === 'eyeshadow';
   const blend = src.transparent === true;
@@ -233,7 +234,7 @@ function makeMaterial(src, kind, mode) {
   if (kind === 'face') defines.FACE = 1;
   if (kind === 'face' || kind === 'skin') defines.NECK = 1;
   if (kind === 'hair') defines.HAIR = 1;
-  if (kind === 'skin' && !flat && TOON.tuck > 0) defines.TUCK = 1;
+  if (!flat && (clothTuck || (kind === 'skin' && TOON.tuck > 0))) defines.TUCK = 1;
   if (src.aoMap && !outline && !flat) { defines.USE_AO = 1; if (src.aoMap.channel === 1) defines.AO_UV1 = 1; }
   const hs = TOON.hairShadow;
   const m = new THREE.ShaderMaterial({
@@ -252,7 +253,7 @@ function makeMaterial(src, kind, mode) {
       uHairExt: { value: new THREE.Vector3(TOON.hair.under[0], TOON.hair.under[1], TOON.hair.ring.side) },
       uSpec: { value: TOON.hairSpec }, uOpacity: { value: src.opacity === undefined ? 1 : src.opacity },
       uHeadC: shared.headC, uHeadUp: shared.headUp, uHeadFwd: shared.headFwd, uChin: shared.chin, uSphere: { value: TOON.sphere },
-      uOutline: { value: TOON.outlineWidth * k.line }, uTuck: { value: TOON.tuck },
+      uOutline: { value: TOON.outlineWidth * k.line }, uTuck: { value: clothTuck ? 1 : TOON.tuck },   // 衣服自带的数据单位就是米
       uShadowOff: { value: new THREE.Vector3(hs.offset[0], hs.offset[1], -hs.back) },
     },
     side: outline ? THREE.BackSide : flat ? THREE.DoubleSide : src.side,
@@ -288,6 +289,14 @@ function addTuck(mesh) {
   g.setAttribute('aTuck', new THREE.BufferAttribute(out, 1));
 }
 
+/// 衣服自带的「深度后退」：模型里每个顶点存了一个 _tuck（米）。宽松的衣服比原来的衬衫厚，会把垂在胸前的头发埋进去；
+/// 头发经过的那块布画的位置不变，只把深度往后退，头发就盖在布前面。退的是布、不是把头发往前提，所以手和袖子挡在头发前面时照样挡得住。
+function takeClothTuck(mesh) {
+  const g = mesh.geometry;
+  if (g.attributes._tuck) { g.setAttribute('aTuck', g.attributes._tuck); g.deleteAttribute('_tuck'); }
+  return !!g.attributes.aTuck;
+}
+
 function skinnedCopy(mesh, material, tag) {
   const c = new THREE.SkinnedMesh(mesh.geometry, material);
   c.name = mesh.name + '_' + tag;
@@ -319,8 +328,9 @@ export function applyToon(root, opts) {
     }
     const kind = kindOf(src.name);
     if (kind === 'skin' && mesh.isSkinnedMesh) addTuck(mesh);
+    const clothTuck = kind === 'cloth' && takeClothTuck(mesh);
     if (!done.has(src)) {
-      done.set(src, makeMaterial(src, kind, ''));
+      done.set(src, makeMaterial(src, kind, '', clothTuck));
       // 用不到的贴图马上放掉，省内存（底色和环境遮蔽留着）
       for (const key of Object.keys(src)) {
         const tx = src[key];
@@ -334,7 +344,7 @@ export function applyToon(root, opts) {
 
     const verts = mesh.geometry.attributes.position.count;
     const want = opts.outline >= 2 || (opts.outline === 1 && verts < 30000);
-    if (want && k0(kind) && !src.transparent) outlines.push(skinnedCopy(mesh, makeMaterial(src, kind, 'outline'), 'line'));
+    if (want && k0(kind) && !src.transparent) outlines.push(skinnedCopy(mesh, makeMaterial(src, kind, 'outline', clothTuck), 'line'));
     // 刘海在额头上的投影：把前发往光的反方向挪一点再画一遍，只画在脸上
     if (opts.shadow && kind === 'hair' && /Front/i.test(src.name)) {
       const cast = skinnedCopy(mesh, makeMaterial(src, kind, 'cast'), 'cast');
