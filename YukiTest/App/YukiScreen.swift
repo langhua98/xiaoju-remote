@@ -13,6 +13,7 @@ final class YukiCore: ObservableObject {
     let eye = YukiEye()
     let recorder = YukiRecorder()
     let cool: YukiCool
+    @Published var showIntro = false      // 正在看介绍视频，背景音乐要停
 
     init() {
         let s = store, f = face
@@ -132,10 +133,13 @@ struct YukiOverlay: View {
         layers
         .onChange(of: store.outfit) { old, new in
             core.dress()
-            if (old == "ani") != (new == "ani") { memory.clearIdeas(); talk.newPerson() }
-            if old == "ani" && live.phase == .off && talk.phase == .idle && music.mode == .off { YukiVoice.shared.hello() }     // 换回她：打个招呼
+            if old.hasPrefix("ani") != new.hasPrefix("ani") { memory.clearIdeas(); talk.newPerson() }
+            if old.hasPrefix("ani") && !new.hasPrefix("ani") && live.phase == .off && talk.phase == .idle && music.mode == .off { YukiVoice.shared.hello() }     // 换回她：打个招呼
         }
         .onChange(of: store.background) { core.face.send(["type": "bg", "id": store.background]) }
+        .fullScreenCover(isPresented: $core.showIntro) {
+            YukiIntro(file: core.face.home?.appendingPathComponent(Store.isAni ? "yuki_voice/intro_ani.mp4" : "yuki_voice/intro_yuki.mp4"))
+        }
     }
 
     var body: some View {
@@ -223,10 +227,11 @@ struct YukiOverlay: View {
                 }
                 Menu("换人") {
                     Button("Yuki") { if Store.isAni { core.wear("default") } }
-                    Button("阿妮") { core.wear("ani") }
+                    Button("阿妮") { if !Store.isAni { core.wear("ani") } }
                 }
-                if !Store.isAni { Menu("换装") { ForEach(Store.wardrobe, id: \.id) { o in Button(o.name) { core.wear(o.id) } } } }
+                Menu("换装") { ForEach(Store.wardrobe, id: \.id) { o in Button(o.name) { core.wear(o.id) } } }
                 Menu("背景") { ForEach(Store.places, id: \.id) { b in Button(b.name) { core.place(b.id) } } }
+                Button("介绍视频", systemImage: "play.rectangle") { quiet(); music.stop(); core.showIntro = true }
                 Button(recorder.on ? "停止录像" : "录像", systemImage: "record.circle") { recorder.toggle() }
                 Button("停下", systemImage: "stop.circle") { core.halt() }
             } label: { icon("sparkles", active: music.mode != .off) }
@@ -325,32 +330,31 @@ struct YukiSettings: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("角色", selection: Binding(get: { store.outfit == "ani" }, set: { store.outfit = $0 ? "ani" : "default" })) {
+                    Picker("角色", selection: Binding(get: { store.outfit.hasPrefix("ani") }, set: { store.outfit = $0 ? "ani" : "default" })) {
                         Text("Yuki").tag(false)
                         Text("阿妮").tag(true)
                     }
-                    if store.outfit != "ani" {
-                        Picker("衣服", selection: $store.outfit) {
-                            ForEach(Store.wardrobe, id: \.id) { o in Text(o.name).tag(o.id) }
-                        }
+                    Picker("衣服", selection: $store.outfit) {
+                        ForEach(Store.wardrobe, id: \.id) { o in Text(o.name).tag(o.id) }
                     }
                     Picker("背景", selection: $store.background) {
                         ForEach(Store.places, id: \.id) { b in Text(b.name).tag(b.id) }
                     }
-                } footer: { Text("Yuki 的万圣节装、圣诞装会自动换上配套的背景。阿妮只有一套衣服，背景是巴黎的早晨、白天和夜晚。") }
+                } footer: { Text("万圣节装、圣诞装会自动换上配套的背景。穿默认装时，阿妮的背景是巴黎的早晨、白天和夜晚。立体房间两人各有一间，转镜头能看到前后。") }
                 Section {
                     Toggle("背景音乐", isOn: $bgm.on)
                     if bgm.on {
                         Slider(value: $bgm.volume, in: 0.05...1) { Text("音量") } minimumValueLabel: { Image(systemName: "speaker.fill") } maximumValueLabel: { Image(systemName: "speaker.wave.3.fill") }
                         if store.outfit == "ani" {
-                            Picker("阿妮的音乐", selection: $bgm.aniSong) {
+                            Picker("阿妮默认装的音乐", selection: $bgm.aniSong) {
+                                Text("Grok 里的歌").tag("grok")
                                 Text("圣诞").tag("christmas")
                                 Text("万圣节").tag("halloween")
                                 Text("不放").tag("")
                             }
                         }
                     }
-                } footer: { Text("Yuki 穿万圣节装、圣诞装时有音乐，默认装没有。打电话时自动变小声，听歌时停。手机开了静音就不响。") }
+                } footer: { Text("穿万圣节装、圣诞装时放那套衣服自己的音乐。Yuki 的默认装没有音乐，阿妮的默认装可以在上面挑。打电话时自动变小声，听歌时停。手机开了静音就不响。") }
                 Section {
                     TextField("地址", text: $home.base).textInputAutocapitalization(.never).disableAutocorrection(true).keyboardType(.URL)
                     SecureField("配对码", text: $home.code)

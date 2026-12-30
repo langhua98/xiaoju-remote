@@ -1,7 +1,7 @@
 import AVFoundation
 import UIKit
 
-/// 原作的背景音乐：由纪跟着节日衣服走，阿妮只有一套衣服，在设置里挑。文件在素材包里，Yuki 醒来时放到自己的文件夹。
+/// 原作的背景音乐：跟着节日衣服走；阿妮穿默认装时在设置里挑。文件在素材包里，Yuki 醒来时放到自己的文件夹。
 /// 每 0.3 秒看一眼现在该不该放、该多大声：听歌时停，通话和说话时压低，听你说话时不出声
 @MainActor
 final class YukiBgm: ObservableObject {
@@ -31,7 +31,8 @@ final class YukiBgm: ObservableObject {
 
     /// 现在该放哪首；不该放就是空的
     private func wanted(_ c: YukiCore) -> String {
-        guard on, volume > 0.01, !YukiVoice.shared.playing, c.music.mode == .off, UIApplication.shared.applicationState == .active else { return "" }
+        guard on, volume > 0.01, !c.showIntro, !YukiVoice.shared.playing, c.music.mode == .off, UIApplication.shared.applicationState == .active else { return "" }
+        if c.store.outfit.hasPrefix("ani_") { return "bgm_" + c.store.outfit }
         if Store.isAni { return aniSong.isEmpty ? "" : "bgm_ani_" + aniSong }
         return ["halloween", "christmas"].contains(c.store.outfit) ? "bgm_yuki_" + c.store.outfit : ""
     }

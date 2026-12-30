@@ -31,6 +31,8 @@ def store(t):
         ("room_night", "夜晚", ["夜晚", "晚上", "夜里"]),
         ("halloween", "万圣节城堡", ["万圣节", "城堡"]),
         ("christmas", "圣诞小屋", ["圣诞", "下雪", "雪景"]),
+        ("room_3d", "立体房间", ["立体", "3D", "3d"]),
+        ("lightbox", "灯箱", ["灯箱", "纯色背景"]),
         ("none", "不要背景", ["不要背景", "没有背景", "关掉背景", "关背景"]),
     ]
 ''')
@@ -38,21 +40,29 @@ def store(t):
         ("default", "默认装", ["默认", "校服", "JK", "jk", "原版", "原来", "第一套", "一号", "由纪", "Yuki", "yuki"]),
         ("halloween", "万圣节装", ["万圣节", "婚纱", "第二套", "二号"]),
         ("christmas", "圣诞装", ["圣诞", "毛衣", "第三套", "三号"]),
-        ("ani", "阿妮", ["阿妮", "安妮", "Ani", "ani"]),      // 另一个角色，借衣服这条路切换
+        ("ani", "阿妮默认装", ["阿妮", "安妮", "Ani", "ani"]),      // 另一个角色，借衣服这条路切换；id 都以 ani 开头
+        ("ani_halloween", "阿妮万圣节装", []),      // 叫法和由纪的共用，见 outfitID
+        ("ani_christmas", "阿妮圣诞装", []),
     ]
     /// 现在屏幕里是谁
     static private(set) var isAni = false
     static var herName: String { isAni ? "阿妮" : "Yuki" }
     /// 她自己能穿的衣服
-    static var wardrobe: [(id: String, name: String, words: [String])] { outfits.filter { ($0.id == "ani") == isAni } }
-    /// 她能用的背景：万圣节、圣诞是 Yuki 的
+    static var wardrobe: [(id: String, name: String, words: [String])] { outfits.filter { $0.id.hasPrefix("ani") == isAni } }
+    /// 她能用的背景：万圣节、圣诞这两张是 Yuki 的，阿妮的跟着节日衣服自动来
     static var places: [(id: String, name: String, words: [String])] { backgrounds.filter { !isAni || !["halloween", "christmas"].contains($0.id) } }
 ''')
     return swap(t, [
-        ('var outfit: String { didSet { save("outfit", outfit) } }', 'var outfit: String { didSet { Store.isAni = outfit == "ani"; save("outfit", outfit) } }'),
-        ('? id : nil } ?? "auto"\n', '? id : nil } ?? "auto"\n        Store.isAni = outfit == "ani"      // 要等上面全部填完才能读\n'),
-        ("        if let id = outfitID(named: text) { return id }\n", "        if let id = outfitID(named: text) { return isAni && [\"halloween\", \"christmas\"].contains(id) ? nil : id }   // 阿妮没有这两套\n"),
-        ("            let i = outfits.firstIndex { $0.id == current } ?? 0\n            return outfits[(i + 1) % outfits.count].id\n", "            guard !isAni else { return nil }\n            let i = wardrobe.firstIndex { $0.id == current } ?? 0\n            return wardrobe[(i + 1) % wardrobe.count].id\n"),
+        ('var outfit: String { didSet { save("outfit", outfit) } }', 'var outfit: String { didSet { Store.isAni = outfit.hasPrefix("ani"); save("outfit", outfit) } }'),
+        ('? id : nil } ?? "auto"\n', '? id : nil } ?? "auto"\n        Store.isAni = outfit.hasPrefix("ani")      // 要等上面全部填完才能读\n'),
+        ('if text.contains("换回") || text.contains("穿回") { return "default" }', 'if text.contains("换回") || text.contains("穿回") { return current.hasPrefix("ani_") && !text.contains("由纪") && !text.lowercased().contains("yuki") ? "ani" : "default" }'),
+        ('        return outfits.first { o in o.words.contains { text.contains($0) } }?.id\n', '''        if let o = outfits.first(where: { text.contains($0.name) && $0.id.hasPrefix("ani") }) { return o.id }
+        let toAni = ["阿妮", "安妮", "Ani", "ani"].contains { text.contains($0) }, toYuki = text.contains("由纪") || text.lowercased().contains("yuki")
+        let id = outfits.first { o in !["default", "ani"].contains(o.id) && o.words.contains { text.contains($0) } }?.id ?? outfits.first { o in o.words.contains { text.contains($0) } }?.id
+        guard toAni || (isAni && !toYuki), let id else { return id }      // 只说「圣诞装」：现在是谁就给谁换
+        return id == "default" || id == "ani" ? "ani" : "ani_" + id
+'''),
+        ("            let i = outfits.firstIndex { $0.id == current } ?? 0\n            return outfits[(i + 1) % outfits.count].id\n", "            let i = wardrobe.firstIndex { $0.id == current } ?? 0\n            return wardrobe[(i + 1) % wardrobe.count].id\n"),
         ("if let b = backgrounds.first(where:", "if let b = places.first(where:"), ("let words = backgrounds.flatMap", "let words = places.flatMap"),
         ("            let i = backgrounds.firstIndex { $0.id == current } ?? 0\n            return backgrounds[(i + 1) % backgrounds.count].id\n", "            let i = places.firstIndex { $0.id == current } ?? 0\n            return places[(i + 1) % places.count].id\n"),
     ])
@@ -89,7 +99,7 @@ def body(t):
         ("            names.map { n in (n,", "            names.filter { n in actions.contains { $0.name == n } }.map { n in (n,"),
         ("static let personaForTags = \"\"\"\n", "static var personaForTags: String { \"\"\"\n"), ("static let personaForTool = \"\"\"\n", "static var personaForTool: String { \"\"\"\n"),
         ("static let toolDeclaration: [String: Any] = [\n", "static var toolDeclaration: [String: Any] { [\n"), ("Store.outfits", "Store.wardrobe"),
-        ("static var outfitNames: String { ", "static var outfitNames: String { Store.isAni ? \"（只有身上这一套，换不了）\" : "),
+        ("static var outfitNames: String { ", "static var outfitNames: String { "),
     ])
     for name in ("personaForTags", "personaForTool"):
         a = t.index("static var " + name); b = t.index('\n    """\n', a) + len('\n    """'); t = t[:b] + " }" + t[b:]
@@ -126,7 +136,7 @@ def talk(t):
         }
         if let q = Body.quickCommand(text) {
 """),
-        ("            store.outfit = id\n            log(\"换装：\\(Store.outfitName(id))\")\n            say(id == \"default\" ?", "            let swapped = (id == \"ani\") != Store.isAni\n            store.outfit = id\n            log(\"换装：\\(Store.outfitName(id))\")\n            say(swapped ? \"嗨，我是\\(Store.isAni ? \"阿妮\" : \"由纪\")，我来啦。\" : id == \"default\" ?"),
+        ("            store.outfit = id\n            log(\"换装：\\(Store.outfitName(id))\")\n            say(id == \"default\" ?", "            let swapped = id.hasPrefix(\"ani\") != Store.isAni\n            store.outfit = id\n            log(\"换装：\\(Store.outfitName(id))\")\n            say(swapped ? \"嗨，我是\\(Store.isAni ? \"阿妮\" : \"由纪\")，我来啦。\" : [\"default\", \"ani\"].contains(id) ?"),
         ('            log("回答：\\(reply)")\n', '            log("回答：\\(reply)")\n            YukiMemory.shared.heard(me: text, her: reply)\n'),
         ("    func cancel() {\n", "    /// 忘掉刚才聊的\n    func forget() { cancel(); history = []; userLine = \"\"; subtitle = \"\" }\n    /// 屏幕里换了个人：前面的话她没听过，通话也要重新打\n    func newPerson() { history = []; if live.phase != .off { cancel() } }\n\n    func cancel() {\n"),
     ])
