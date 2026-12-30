@@ -12,7 +12,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.19"
+    MARKETING_VERSION: "0.20"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   YukiTest:
@@ -23,12 +23,23 @@ targets:
       - Shared          # 编译前由 shared.py 从 ../App 复制并改名
       - path: yuki.pck
         buildPhase: resources
+      - path: Motion/src      # 实时动作的核心和模型，编译时由 motion.sh 从家里电脑拉来，不进仓库
+        excludes: ["*.inl"]
+      - path: Motion/motion_models
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: SwiftGodotKit
+      - framework: Motion/TensorFlowLiteC.xcframework
+        embed: true      # 是静态库的话 motion.sh 会改成 false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.langhua98.yukitest
         TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_OBJC_BRIDGING_HEADER: Motion/src/yuki_motion.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        GCC_OPTIMIZATION_LEVEL: "3"
+        OTHER_LDFLAGS: ["$(inherited)", "-lc++"]
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # 图标图片编译时才拉进来
     info:
       path: App/Info.plist

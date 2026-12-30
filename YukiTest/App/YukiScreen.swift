@@ -26,11 +26,13 @@ final class YukiCore: ObservableObject {
         eye.onPicture = { [weak live] jpeg in live?.sendPicture(jpeg) }
         live.onHeard = { [weak eye] in eye?.heard() }
         YukiVoice.shared.face = f
+        YukiMotionCore.shared.face = f
         dress()
         YukiBgm.shared.start(self)
         talk.warmUp()
         Task {      // 第一次打开：等她出来了，打个招呼
             while !f.isReady { try? await Task.sleep(for: .seconds(0.3)) }
+            YukiMotionCore.shared.warmUp()
             try? await Task.sleep(for: .seconds(1))
             YukiVoice.shared.hello()
         }

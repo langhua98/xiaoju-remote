@@ -24,7 +24,7 @@ jobs:
 
       - name: No assets in the repo
         run: |
-          if find YukiTest -type f \( -name '*.pck' -o -name '*.glb' -o -name '*.png' -o -name '*.gd' \) | grep .; then
+          if find YukiTest -type f \( -name '*.pck' -o -name '*.glb' -o -name '*.png' -o -name '*.gd' -o -name '*.tflite' -o -name '*.bin' -o -name '*.inl' \) | grep .; then
             echo "::error::素材不能放进公开仓库"; exit 1
           fi
 
@@ -32,7 +32,8 @@ jobs:
         env:
           XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
         run: |
-          python3 YukiTest/cloud.py fget yuki-0.19.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+          python3 YukiTest/cloud.py fget yuki-0.20.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+          bash YukiTest/motion.sh
           python3 YukiTest/cloud.py fget yuki-icon-1.png YukiTest/App/Assets.xcassets/AppIcon.appiconset/icon.png "$(cat YukiTest/icon.sha256)"
 
       - name: Pick the newest Xcode
@@ -56,6 +57,7 @@ jobs:
           app=build/Build/Products/Release-iphoneos/YukiTest.app
           [ -d "$app" ] || { echo "::error::没编出 $app"; exit 1; }
           lipo -archs "$app/YukiTest" | grep -q arm64 || { echo "::error::主程序没编出来"; exit 1; }
+          [ "$(ls "$app"/motion_models/*.tflite | wc -l | tr -d ' ')" = 10 ] || { echo "::error::实时动作的模型没装进去"; exit 1; }
           test -s "$app/yuki.pck" || { echo "::error::素材包没装进去"; exit 1; }
           ls "$app" "$app/Frameworks" || true; du -sh "$app"
           test -s "$app/Assets.car" && /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' "$app/Info.plist" || { echo "::error::图标没装进去"; exit 1; }

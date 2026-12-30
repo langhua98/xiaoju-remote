@@ -8,6 +8,7 @@ final class YukiVoice {
     static let shared = YukiVoice()
     weak var face: FaceBridge?
     private var player: AVAudioPlayer?
+    private var waiting = false
     private let saved = UserDefaults.standard
 
     /// 第一次取返回文件，之后都是 nil
@@ -25,12 +26,29 @@ final class YukiVoice {
         try? session.setActive(true)
         guard let p = try? AVAudioPlayer(contentsOf: u) else { return 0 }
         player = p
-        p.play()
-        face?.send(["type": "say", "path": u.path, "mute": true])
-        return p.duration
+        waiting = true
+        Task { @MainActor in
+            let core = YukiMotionCore.shared
+            await core.opened()
+            guard player === p else { return }
+            if let d = try? Data(contentsOf: u), let s = YukiMotionCore.samples(d), core.begin() {
+                let mine = core.turn
+                core.feed(s.pcm, rate: s.rate); core.finish()
+                await core.untilReady()
+                waiting = false
+                guard player === p, core.turn == mine else { return }
+                p.play()
+                core.run { p.isPlaying ? p.currentTime : nil }
+            } else {
+                waiting = false
+                p.play()
+                face?.send(["type": "say", "path": u.path, "mute": true])
+            }
+        }
+        return p.duration + 1      // 多 1 秒是等动作算好
     }
 
-    var playing: Bool { player?.isPlaying == true }
+    var playing: Bool { waiting || player?.isPlaying == true }
 
     /// 第一次见面说 Hi, I'm Yuki，以后都是 Hello lo
     func hello() {

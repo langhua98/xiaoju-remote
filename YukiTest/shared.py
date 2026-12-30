@@ -160,6 +160,7 @@ def talk(t):
         respond(to: text)
 """),
     ])
+    t = once(t, MOVE_TALK)
     return re.sub(r'static let emotions: Set<String> = \[[^\]]*\]', 'static let emotions: Set<String> = ["neutral", ' + ", ".join(f'"{m}"' for m in MOODS) + "]", t)
 
 
@@ -274,16 +275,112 @@ HOME = [
 ]
 
 
+# 实时动作：声音一边放一边喂给核心，等第一批动作好了再出声（YukiMotionCore.swift）
+MOVE_LIVE = [
+    ("    private var pending = 0 ", """    private var heardAt = Date()         // 下面三个用来算这一轮的声音放到第几秒了
+    private var heardSec = 0.0
+    private var doneSec = 0.0
+    private var soundRound = 0
+    private var pending = 0 """),
+    ("        if !playStarted { player?.play(); playStarted = true }\n        if pending == 0 { doneSpeaking() }\n", "        YukiMotionCore.shared.finish()\n        openSound()\n        if pending == 0 { doneSpeaking() }\n"),
+    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒、第一批动作也算好了，才出声
+    private func openSound() {
+        guard !playStarted, let p = player, buffered >= 0.3 || turnFinished else { return }
+        guard YukiMotionCore.shared.ready else {
+            let mine = soundRound
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(20))
+                if self?.soundRound == mine { self?.openSound() }
+            }
+            return
+        }
+        p.play()
+        playStarted = true
+        heardAt = Date()
+        YukiMotionCore.shared.run { [weak self] in self?.soundAt() }
+    }
+
+    /// 这一轮的声音放到第几秒了
+    private func soundAt() -> Double? {
+        guard phase == .speaking else { return nil }
+        let t = Date()
+        heardSec = min(max(heardSec + t.timeIntervalSince(heardAt), doneSec - 0.1), buffered)
+        heardAt = t
+        return heardSec
+    }
+
+    private func doneSpeaking() {
+        YukiMotionCore.shared.done()
+"""),
+    ("    private func backToListening() {\n", "    private func backToListening() {\n        YukiMotionCore.shared.cancel()      // 正常说完时上面已经收尾，这里只管被打断的\n        soundRound += 1\n"),
+    ("        guard let e = engine else { return }\n        e.inputNode.removeTap(onBus: 0)\n", "        YukiMotionCore.shared.cancel()\n        soundRound += 1\n        guard let e = engine else { return }\n        e.inputNode.removeTap(onBus: 0)\n"),
+    ("            playStarted = false\n            gateMic(open: false)\n", "            playStarted = false\n            gateMic(open: false)\n            soundRound += 1; heardSec = 0; doneSec = 0\n            YukiMotionCore.shared.begin()\n"),
+    ("        if !playStarted && buffered >= 0.3 { p.play(); playStarted = true }\n        p.scheduleBuffer(buf) { [weak self] in\n", """        YukiMotionCore.shared.feed(YukiMotionCore.samples16(pcm), rate: playFormat.sampleRate)
+        let mine = soundRound, sec = Double(frames) / playFormat.sampleRate
+        p.scheduleBuffer(buf) { [weak self] in
+"""),
+    ("                self.pending = max(0, self.pending - 1)\n", "                if self.soundRound == mine { self.doneSec += sec }\n                self.pending = max(0, self.pending - 1)\n"),
+    ("            face.send([\"type\": \"robot_state\", \"state\": \"speaking\", \"emotion\": mood])\n        }\n    }\n}\n", "            face.send([\"type\": \"robot_state\", \"state\": \"speaking\", \"emotion\": mood])\n        }\n        openSound()\n    }\n}\n"),
+]
+MOVE_TALK = [
+    ("    private var queue: [(text: String, audio: Task<Data?, Never>)] = []\n", """    private var queue: [(text: String, audio: Task<Data?, Never>, fed: Task<Void, Never>)] = []
+    private var feeder: Task<Void, Never>?      // 按顺序把每句的声音喂给实时动作，不等前一句放完
+    private var fedRound = 0
+    private var fedCount = 0
+    private var spokenSec = 0.0                 // 前面几句一共多少秒
+"""),
+    ("        queue.append((text, fetch))\n", """        let before = feeder, mine = fedRound
+        let feed = Task { @MainActor [weak self] in
+            await before?.value
+            guard let d = await fetch.value, let self = self, self.fedRound == mine else { return }
+            if self.fedCount == 0 { YukiMotionCore.shared.begin() }
+            self.fedCount += 1
+            if YukiMotionCore.shared.on, let s = YukiMotionCore.samples(d) { YukiMotionCore.shared.feed(s.pcm, rate: s.rate) }
+        }
+        feeder = feed
+        queue.append((text, fetch, feed))
+"""),
+    ("    private func wakeQueue() {\n", """    /// 最后一句也排上了：等都喂完，告诉核心这段话到头了
+    private func closeFeed() {
+        let before = feeder, mine = fedRound
+        feeder = Task { @MainActor [weak self] in
+            await before?.value
+            if self?.fedRound == mine { YukiMotionCore.shared.finish() }
+        }
+    }
+
+    private func wakeQueue() {
+"""),
+    ("                enqueue(\"我好像连不上大脑了。\")\n            }\n        }\n        llmDone = true\n", "                enqueue(\"我好像连不上大脑了。\")\n            }\n        }\n        closeFeed()\n        llmDone = true\n"),
+    ("        enqueue(text)\n        llmDone = true\n", "        enqueue(text)\n        closeFeed()\n        llmDone = true\n"),
+    ("            let data = await item.audio.value\n", "            let data = await item.audio.value\n            await item.fed.value\n"),
+    ("        playLoop?.cancel()\n        playLoop = nil\n", "        playLoop?.cancel()\n        playLoop = nil\n        fedRound += 1; feeder = nil; fedCount = 0; spokenSec = 0\n        YukiMotionCore.shared.cancel()\n"),
+    ("        guard p.play() else { return false }\n        player = p\n", """        await YukiMotionCore.shared.untilReady()      // 只有第一句要等
+        guard !Task.isCancelled, p.play() else { return false }
+        player = p
+        let base = spokenSec, long = p.duration
+        spokenSec += long
+        YukiMotionCore.shared.run { [weak self] in base + (self?.player === p ? p.currentTime : long) }
+"""),
+    ("    private func speakWithSystemVoice(_ text: String) async {\n", "    private func speakWithSystemVoice(_ text: String) async {\n        fedCount += 1\n        YukiMotionCore.shared.cancel()      // 拿不到系统语音的声音，这段改用原来的口型\n"),
+    ("    private func doneSpeaking() {\n        playLoop = nil\n", "    private func doneSpeaking() {\n        YukiMotionCore.shared.done()\n        playLoop = nil\n"),
+]
+
+
+def once(t, pairs):
+    for a, b in pairs:
+        assert t.count(a) == 1, f"要换的地方有 {t.count(a)} 处：" + a[:60]
+        t = t.replace(a, b)
+    return t
+
+
 def live(t):
-    """加上静音、给她看摄像头、记忆、家里电脑"""
+    """加上静音、给她看摄像头、记忆、家里电脑、实时动作"""
     t = persona(t)
     a = t.index("        // 10 秒还没 setupComplete"); b = t.index("        }\n", a) + len("        }\n")     # 换成会认「哪一通」的计时
     t = t[:a] + "        watch(mine)\n" + t[b:]
     t = extras(t)
-    for a, b in HOME:
-        assert t.count(a) == 1, f"要换的地方有 {t.count(a)} 处：" + a[:60]
-        t = t.replace(a, b)
-    return t
+    return once(once(t, HOME), MOVE_LIVE)
 
 
 def extras(t):
