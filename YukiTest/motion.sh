@@ -6,9 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p Motion/lib
-python3 cloud.py fget yuki-motion-0.20.pck Motion/motion.tar "$(cat motion.sha256)"
+python3 cloud.py fget yuki-motion-0.20b.pck Motion/motion.tar "$(cat motion.sha256)"
 tar -xf Motion/motion.tar -C Motion
 [ "$(ls Motion/motion_models/*.tflite | wc -l | tr -d ' ')" = 10 ] || { echo "::error::模型不齐"; exit 1; }
+for n in v3_1_codebooks_body v3_1_codebooks_face v3_normalizers; do [ -s "Motion/motion_models/$n.bin" ] || { echo "::error::少了 $n.bin"; exit 1; }; done
 curl -fsSL --retry 5 -o Motion/lib.zip https://github.com/google-ai-edge/LiteRT/releases/download/v2.5.0/TensorFlowLiteC.xcframework.zip
 echo "0fb8e5ff99cf2f566655f611589f8b02147670f67ed1ee9e23aa9318c8c7c0b7  Motion/lib.zip" | shasum -a 256 -c -
 unzip -q Motion/lib.zip -d Motion/lib

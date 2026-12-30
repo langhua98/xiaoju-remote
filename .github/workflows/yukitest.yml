@@ -58,6 +58,7 @@ jobs:
           [ -d "$app" ] || { echo "::error::没编出 $app"; exit 1; }
           lipo -archs "$app/YukiTest" | grep -q arm64 || { echo "::error::主程序没编出来"; exit 1; }
           [ "$(ls "$app"/motion_models/*.tflite | wc -l | tr -d ' ')" = 10 ] || { echo "::error::实时动作的模型没装进去"; exit 1; }
+          for n in v3_1_codebooks_body v3_1_codebooks_face v3_normalizers; do [ -s "$app/motion_models/$n.bin" ] || { echo "::error::$n.bin 没装进去"; exit 1; }; done
           test -s "$app/yuki.pck" || { echo "::error::素材包没装进去"; exit 1; }
           ls "$app" "$app/Frameworks" || true; du -sh "$app"
           test -s "$app/Assets.car" && /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' "$app/Info.plist" || { echo "::error::图标没装进去"; exit 1; }
