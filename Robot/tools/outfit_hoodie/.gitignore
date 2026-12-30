@@ -1,0 +1,6 @@
+# 人台里有 Yuki 原模型的网格，不进仓库（和 models/*.glb 一样）；其余是脚本生成的
+*.obj
+*.zprj
+脚本/*.blend
+脚本/out/
+__pycache__/
