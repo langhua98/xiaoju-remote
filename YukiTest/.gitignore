@@ -1,0 +1,7 @@
+Shared/
+yuki.pck
+Payload/
+build/
+*.ipa
+*.xcodeproj/
+App/Info.plist

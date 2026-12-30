@@ -1,0 +1,77 @@
+name: Build Yuki test ipa
+
+# 素材包编译时从家里电脑拉取，编好的 ipa 放进草稿发布（只有仓库主人登录后看得到，不要点发布）。素材和 ipa 都不会出现在公开的地方。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "YukiTest/**"
+      - ".github/workflows/yukitest.yml"
+
+permissions:
+  contents: write   # 只用来往草稿发布里放 ipa
+
+concurrency:
+  group: yukitest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No assets in the repo
+        run: |
+          if find YukiTest -type f \( -name '*.pck' -o -name '*.glb' -o -name '*.png' -o -name '*.gd' \) | grep .; then
+            echo "::error::素材不能放进公开仓库"; exit 1
+          fi
+
+      - name: Fetch the asset pack
+        env:
+          XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
+        run: |
+          python3 YukiTest/cloud.py fget yuki-0.16.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+          python3 YukiTest/cloud.py fget yuki-icon-1.png YukiTest/App/Assets.xcassets/AppIcon.appiconset/icon.png "$(cat YukiTest/icon.sha256)"
+
+      - name: Pick the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Build (unsigned)
+        shell: bash   # 这样写才带 pipefail：编译失败时后面的 tail 不会把失败盖住
+        run: |
+          brew install xcodegen
+          cd YukiTest
+          python3 shared.py
+          xcodegen generate
+          xcodebuild -project YukiTest.xcodeproj -scheme YukiTest -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build > build.log 2>&1 || { grep -E "error:" build.log | sort -u; tail -40 build.log; echo "::error::编译失败"; exit 1; }
+          tail -5 build.log
+          app=build/Build/Products/Release-iphoneos/YukiTest.app
+          [ -d "$app" ] || { echo "::error::没编出 $app"; exit 1; }
+          lipo -archs "$app/YukiTest" | grep -q arm64 || { echo "::error::主程序没编出来"; exit 1; }
+          test -s "$app/yuki.pck" || { echo "::error::素材包没装进去"; exit 1; }
+          ls "$app" "$app/Frameworks" || true; du -sh "$app"
+          test -s "$app/Assets.car" && /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' "$app/Info.plist" || { echo "::error::图标没装进去"; exit 1; }
+          mkdir Payload && cp -R "$app" Payload/
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          ipa="YukiTest-$version-build$GITHUB_RUN_NUMBER.ipa"
+          zip -qry "$GITHUB_WORKSPACE/$ipa" Payload
+          echo "IPA=$ipa" >> "$GITHUB_ENV"
+
+      - name: Put the ipa in a draft release
+        # ipa 里带着素材：只放草稿，不放构建附件；日志谁都能看，所以不打印任何链接
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${IPA#YukiTest-}; version=${version%%-*}; tag="yuki-test-$version"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "Yuki 测试版 $version" --notes "自己测试用，别点发布。" >/dev/null
+          [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$tag 不是草稿，不上传"; exit 1; }
+          gh release upload "$tag" "$IPA" --clobber >/dev/null
+          shasum -a 256 "$IPA"

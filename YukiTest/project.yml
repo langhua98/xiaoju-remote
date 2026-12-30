@@ -1,0 +1,48 @@
+# Yuki 测试 App：只用来在 iPhone 上试 Godot 版 Yuki 的效果和速度，和 Vania 是两个 App，互不影响。
+# 仓库里不放模型贴图：素材包 yuki.pck 和图标编译时从家里电脑拉取，编好的 ipa 只放草稿发布。
+name: YukiTest
+options:
+  bundleIdPrefix: com.langhua98
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  SwiftGodotKit:
+    url: https://github.com/migueldeicaza/SwiftGodotKit
+    revision: b361ea0bc752dfe3dc596c8c6d906750631aba4f   # binary 分支，Godot 4.7
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.16"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  YukiTest:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared          # 编译前由 shared.py 从 ../App 复制并改名
+      - path: yuki.pck
+        buildPhase: resources
+    dependencies:
+      - package: SwiftGodotKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.langhua98.yukitest
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # 图标图片编译时才拉进来
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Yuki由纪
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        NSMicrophoneUsageDescription: 和 Yuki 说话，或者让她听外面的歌跟着跳舞
+        NSCameraUsageDescription: 实时语音时打开摄像头，让 Yuki 看到你
+        NSPhotoLibraryAddUsageDescription: 把录好的 Yuki 视频存到相册
+        UIBackgroundModes: [audio]
+        NSSpeechRecognitionUsageDescription: 把你说的话转成文字，再交给大模型回答
+        NSBluetoothAlwaysUsageDescription: 以后连接云台用，现在不会用到
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
