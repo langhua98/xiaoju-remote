@@ -60,9 +60,10 @@ def store(t):
 
 def body(t):
     t = block(t, "    static let actions:", "\n    ]\n", '''    static var actions: [(name: String, id: String)] { Store.isAni ? aniActions : yukiActions }
-    /// 原作里阿妮只有这些动作
+    /// 飞吻、转圈、跳舞、玩手机、打游戏、吃爆米花是原作的；其余是照由纪的动作换算来的，原作没有
     private static let aniActions: [(name: String, id: String)] = [
-        ("飞吻", "kiss"), ("转圈", "spin"), ("跳舞", "dance"), ("生气", "angry"), ("玩手机", "phone"), ("打游戏", "play"), ("吃爆米花", "popcorn"),
+        ("挥手", "wave"), ("点头", "nod"), ("摇头", "shake"), ("比耶", "peace"), ("飞吻", "kiss"), ("转圈", "spin"), ("跳舞", "dance"), ("生气", "angry"),
+        ("玩手机", "phone"), ("打游戏", "play"), ("看报纸", "read"), ("吃爆米花", "popcorn"), ("摸头", "touch_head"), ("摸左手", "touch_hand_l"), ("摸右手", "touch_hand_r"),
     ]
     private static let yukiActions: [(name: String, id: String)] = [
         ("挥手", "wave"), ("点头", "nod"), ("摇头", "shake"), ("跳舞", "dance"), ("慢舞", "slow"), ("快舞", "dance_120bpm"),
