@@ -26,6 +26,7 @@ final class YukiCore: ObservableObject {
         live.onHeard = { [weak eye] in eye?.heard() }
         YukiVoice.shared.face = f
         dress()
+        YukiBgm.shared.start(self)
         talk.warmUp()
         Task {      // 第一次打开：等她出来了，打个招呼
             while !f.isReady { try? await Task.sleep(for: .seconds(0.3)) }
@@ -314,6 +315,7 @@ struct YukiSettings: View {
     @ObservedObject var store: Store
     @ObservedObject var memory: YukiMemory
     @ObservedObject var home = YukiHome.shared
+    @ObservedObject var bgm = YukiBgm.shared
     @Binding var stayOn: Bool
     let panel: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -335,6 +337,19 @@ struct YukiSettings: View {
                         ForEach(Store.places, id: \.id) { b in Text(b.name).tag(b.id) }
                     }
                 } footer: { Text("Yuki 的万圣节装、圣诞装会自动换上配套的背景。阿妮只有一套衣服，背景是巴黎的早晨、白天和夜晚。") }
+                Section {
+                    Toggle("背景音乐", isOn: $bgm.on)
+                    if bgm.on {
+                        Slider(value: $bgm.volume, in: 0.05...1) { Text("音量") } minimumValueLabel: { Image(systemName: "speaker.fill") } maximumValueLabel: { Image(systemName: "speaker.wave.3.fill") }
+                        if store.outfit == "ani" {
+                            Picker("阿妮的音乐", selection: $bgm.aniSong) {
+                                Text("圣诞").tag("christmas")
+                                Text("万圣节").tag("halloween")
+                                Text("不放").tag("")
+                            }
+                        }
+                    }
+                } footer: { Text("Yuki 穿万圣节装、圣诞装时有音乐，默认装没有。打电话时自动变小声，听歌时停。手机开了静音就不响。") }
                 Section {
                     TextField("地址", text: $home.base).textInputAutocapitalization(.never).disableAutocorrection(true).keyboardType(.URL)
                     SecureField("配对码", text: $home.code)
