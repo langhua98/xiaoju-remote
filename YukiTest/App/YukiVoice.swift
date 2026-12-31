@@ -38,7 +38,21 @@ final class YukiVoice {
                 waiting = false
                 guard player === p, core.turn == mine else { return }
                 p.play()
-                core.run { p.isPlaying ? p.currentTime : nil }
+                core.run({ p.isPlaying || (self.player === p && self.waiting) ? p.currentTime : nil }, hold: { wait in
+                    guard self.player === p else { return }
+                    if wait {
+                        guard p.isPlaying else { return }
+                        self.waiting = true          // 停着等动作，不算说完
+                        p.pause()
+                        Task { @MainActor in         // 中途换别人说话了，就不会再有人叫它接着放
+                            try? await Task.sleep(for: .seconds(4.5))
+                            if self.player === p, self.waiting, core.turn != mine { self.waiting = false }
+                        }
+                    } else if self.waiting {
+                        self.waiting = false
+                        p.play()
+                    }
+                })
             } else {
                 waiting = false
                 p.play()
