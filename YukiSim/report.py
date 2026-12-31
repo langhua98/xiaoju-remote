@@ -2,6 +2,7 @@
 """看 sim_log.csv：画面顺不顺、说话时手和头有没有突然跳。只打印数字。"""
 import csv, math, sys
 L = open(sys.argv[1], encoding="utf8").read().splitlines()
+if len(L) < 5: sys.exit("没有逐帧记录")
 print(L[0])
 R = list(csv.DictReader(L[1:]))
 R = [r for r in R if r.get("jawOpen")]

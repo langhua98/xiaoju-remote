@@ -7,6 +7,7 @@ s += '''
 extension YukiVoice {
     /// 模拟器测试：每 0.2 秒看一眼有没有要说的
     func simLoop() {
+        setvbuf(stdout, nil, _IOLBF, 0)
         Task { @MainActor in
             let fm = FileManager.default
             while true {
@@ -48,4 +49,9 @@ p = "App/YukiTestApp.swift"
 s = open(p, encoding="utf8").read()
 a = "                core.cool.slowDown()\n"
 assert s.count(a) == 1
-open(p, "w", encoding="utf8").write(s.replace(a, a + "                YukiVoice.shared.simLoop()\n"))
+s = s.replace(a, a + "                YukiVoice.shared.simLoop()\n")
+b = 'GodotApp(packFile: "yuki.pck")'
+assert s.count(b) == 1
+# 模拟器只有 OpenGL，画不动她；SIM_NOPIC=1 时不画图，只跑动作
+s = s.replace(b, 'GodotApp(packFile: "yuki.pck", displayDriver: ProcessInfo.processInfo.environment["SIM_NOPIC"] == "1" ? "headless" : "embedded")')
+open(p, "w", encoding="utf8").write(s)
