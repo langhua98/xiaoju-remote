@@ -284,7 +284,7 @@ MOVE_LIVE = [
     private var soundHeld = false        // 动作没算好，声音停着等
     private var pending = 0 """),
     ("        if !playStarted { player?.play(); playStarted = true }\n        if pending == 0 { doneSpeaking() }\n", "        YukiMotionCore.shared.finish()\n        openSound()\n        if pending == 0 { doneSpeaking() }\n"),
-    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒声音就出声；第一批动作最多等 0.45 秒，没好就先出声
+    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒声音就出声；第一批动作最多等 0.6 秒，没好就先出声
     private func openSound() {
         guard !playStarted, let p = player, buffered >= 0.3 || turnFinished else { return }
         guard YukiMotionCore.shared.ready else {

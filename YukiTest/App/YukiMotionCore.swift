@@ -3,7 +3,7 @@ import UIKit
 
 /// 由纪说话时的实时动作和表情，在手机上现算，和原作一样。
 /// 声音喂给核心（yuki_motion，编译时从家里电脑拉来），她那边（Yuki_Godot 的 motion.gd）排队、播放；这里管三件事：喂声音、决定什么时候出声、告诉她声音放到哪了。
-/// 边算边来的声音（通话）最多等 0.45 秒就先出声，动作算好了从声音现在的位置接上，声音不再为动作停下（motion.gd 的 VOICE_FIRST）。这一点和原作不一样，原作是一起停一起走。
+/// 边算边来的声音（通话）最多等 0.6 秒就先出声，动作算好了从声音现在的位置接上，声音不再为动作停下（motion.gd 的 VOICE_FIRST）。这一点和原作不一样，原作是一起停一起走。
 /// 核心没开、算不动、在后台、或者现在是阿妮时，begin 返回 false，还用原来的口型。
 @MainActor
 final class YukiMotionCore {
@@ -21,7 +21,7 @@ final class YukiMotionCore {
     private var started = false
     /// 最多等动作这么久，再不好就先出声：声音一次给齐时动作很快就好，等得起；通话时声音是一点点来的，等齐要多等一秒，就先出声
     private static let patience: TimeInterval = 3
-    private static let soon: TimeInterval = 0.45      // 实测：0.3 秒动作平均只跟上 70%，0.45 秒 86%
+    private static let soon: TimeInterval = 0.6       // 实测：等 0.6 秒，动作几乎从头跟到尾，不会断开再接
     private var limit: TimeInterval = YukiMotionCore.patience
     /// 中途最多让声音停着等这么久（原作等 3 秒，这里多留 1 秒）。motion.gd 的 VOICE_FIRST 开着时不会停
     private static let longest: TimeInterval = 4
