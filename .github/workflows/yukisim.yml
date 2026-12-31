@@ -38,8 +38,10 @@ jobs:
           python3 ../YukiSim/patch.py
           python3 shared.py
           xcodegen generate
+          xcodebuild -resolvePackageDependencies -project YukiTest.xcodeproj -scheme YukiTest -derivedDataPath build > pkg.log 2>&1 || { tail -20 pkg.log; exit 1; }
+          bash ../YukiSim/macro.sh
           xcodebuild -project YukiTest.xcodeproj -scheme YukiTest -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             -skipMacroValidation -skipPackagePluginValidation ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY=- build > build.log 2>&1 || { grep -E "error:|ld: |Undefined" build.log | sort -u | head -40; tail -20 build.log; echo "::error::编译失败"; exit 1; }
           tail -2 build.log
