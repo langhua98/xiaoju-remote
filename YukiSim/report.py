@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""看 sim_log.csv：画面顺不顺、说话时手和头有没有突然跳。只打印数字。"""
+"""看 sim_log.csv：画面顺不顺、手和头有没有突然跳、从“听你说”开口时头退得多猛。只打印数字。"""
 import csv, math, sys
 L = open(sys.argv[1], encoding="utf8").read().splitlines()
 if len(L) < 5: sys.exit("没有逐帧记录")
@@ -24,3 +24,19 @@ for a, v, b, i in out:
     seen.append(i); r = R[i]
     print(f"突变 {a:.0f} 毫米（这一画面移动 {v:.0f}）{b} 第 {int(r['ms']) / 1000:.2f} 秒 dt {float(r['dt']) * 1000:.0f} 毫秒 状态{r['state']} {r['brain']} 动画占 {r['weight']} 剩 {r['left']}")
     if len(seen) >= 10: break
+
+# 从“听你说”开口：头在 1.4 秒里最快多少、0.2 秒里走了多少
+at = lambda i, b="Head_M": list(map(float, R[i][b].split()))
+ms = [int(r["ms"]) for r in R]
+for i in range(1, len(R)):
+    if R[i]["turn"] == "0" or R[i]["turn"] == R[i - 1]["turn"]: continue
+    if not any(R[k]["brain"] == "Listening" for k in range(max(i - 12, 0), i + 1)): print(f"开口 第 {ms[i] / 1000:.2f} 秒：不是从“听你说”开始的（{R[i]['brain']}）"); continue
+    j = i; top = 0; k2 = i
+    while j < len(R) - 1 and ms[j] < ms[i] + 1400:
+        j += 1
+        if ms[j] <= ms[i] + 200: k2 = j
+        k = j
+        while k > 0 and ms[j] - ms[k] < 45: k -= 1
+        top = max(top, math.dist(at(j), at(k)) / max(ms[j] - ms[k], 1) * 1000)
+    said = next((ms[k] - ms[i] for k in range(i, len(R)) if R[k]["playing"] == "1"), -1)
+    print(f"开口 第 {ms[i] / 1000:.2f} 秒 {'改后' if R[i]['fix'] == '1' else '现在'}：头最快 {top * 100:.0f} 厘米/秒，头 0.2 秒走了 {math.dist(at(i), at(k2)) * 100:.1f} 厘米，1.4 秒共 {math.dist(at(i), at(j)) * 100:.1f} 厘米，{said / 1000:.2f} 秒后开始动嘴")
