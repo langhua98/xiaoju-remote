@@ -22,7 +22,7 @@ final class YukiMotionCore {
     /// 最多等动作这么久，再不好就先出声：声音一次给齐时动作很快就好，等得起；通话时声音是一点点来的，等齐要多等一秒，就先出声
     private static let patience: TimeInterval = 3
     private static let soon: TimeInterval = 0.45      // 实测：0.3 秒动作平均只跟上 70%，0.45 秒 86%
-    private var limit = patience
+    private var limit: TimeInterval = YukiMotionCore.patience
     /// 中途最多让声音停着等这么久（原作等 3 秒，这里多留 1 秒）。motion.gd 的 VOICE_FIRST 开着时不会停
     private static let longest: TimeInterval = 4
 
