@@ -12,9 +12,16 @@ final class YukiMotionCore {
     private var began = Date()
     private var heard = 0.0
     private var timer: Timer?
+    private var hold: (@MainActor (Bool) -> Void)?
+    private var holding = false       // 她那边在等
+    private var stopped = false       // 声音真的停着
+    private var heldAt = Date()
+    private var ticks = 0
     private var started = false
     /// 最多等动作这么久，再不好就先出声
     private static let patience: TimeInterval = 3
+    /// 中途最多让声音停着等这么久（原作等 3 秒，这里多留 1 秒，防止她那边没回话时一直没声音）
+    private static let longest: TimeInterval = 4
 
     private var asleep: Bool { UIApplication.shared.applicationState == .background }
     var on: Bool { turn > 0 }
@@ -58,12 +65,13 @@ final class YukiMotionCore {
         while !ready && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
-    /// 开始出声。now 说声音放到第几秒了，说完返回 nil
-    func run(_ now: @escaping @MainActor () -> Double?) {
+    /// 开始出声。now 说声音放到第几秒了，说完返回 nil。hold：下一批动作没算好时声音先停着，算好了接着放——原作的声音、嘴、身体是一起停、一起走的
+    func run(_ now: @escaping @MainActor () -> Double?, hold: @escaping @MainActor (Bool) -> Void) {
         timer?.invalidate()
         guard on else { return }
+        self.hold = hold; holding = false; stopped = false; ticks = 0
         tick(now)
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick(now) }
         }
     }
@@ -71,13 +79,19 @@ final class YukiMotionCore {
     private func tick(_ now: @MainActor () -> Double?) {
         guard on else { return }
         guard let t = now() else { return done() }
+        let wait = ym_held(turn) != 0
+        if wait != holding { holding = wait; heldAt = Date() }
+        let stop = holding && Date().timeIntervalSince(heldAt) < Self.longest
+        if stop != stopped { stopped = stop; hold?(stop) }
+        ticks += 1
+        guard ticks % 2 == 1 else { return }
         heard = max(heard, t - AVAudioSession.sharedInstance().outputLatency)      // 蓝牙耳机会晚一点才响
         if !asleep { ym_clock(turn, Float(heard)) }
     }
 
     /// 声音放完了：她自己走回待机
     func done() {
-        timer?.invalidate(); timer = nil
+        timer?.invalidate(); timer = nil; hold = nil
         turn = 0
     }
 
