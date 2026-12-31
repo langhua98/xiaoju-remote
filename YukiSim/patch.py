@@ -22,7 +22,7 @@ extension YukiVoice {
                     try? fm.removeItem(at: u)
                     return d
                 }
-                func say(_ state: String) { f.send(["type": "robot_state", "state": state]) }
+                @MainActor func say(_ state: String) { f.send(["type": "robot_state", "state": state]) }
                 if took("sim_listen") != nil { print("[Sim] 听你说"); say("listening") }
                 if took("sim_stop") != nil { print("[Sim] 打断"); YukiMotionCore.shared.cancel(); say("listening") }
                 if let d = took("sim_live.wav") { await YukiMotionCore.shared.opened(); live.simCall(d, slow: false) }
