@@ -39,4 +39,5 @@ for i in range(1, len(R)):
         while k > 0 and ms[j] - ms[k] < 45: k -= 1
         top = max(top, math.dist(at(j), at(k)) / max(ms[j] - ms[k], 1) * 1000)
     said = next((ms[k] - ms[i] for k in range(i, len(R)) if R[k]["playing"] == "1"), -1)
-    print(f"开口 第 {ms[i] / 1000:.2f} 秒 {'改后' if R[i]['fix'] == '1' else '现在'}：头最快 {top * 100:.0f} 厘米/秒，头 0.2 秒走了 {math.dist(at(i), at(k2)) * 100:.1f} 厘米，1.4 秒共 {math.dist(at(i), at(j)) * 100:.1f} 厘米，{said / 1000:.2f} 秒后开始动嘴")
+    fair = R[i - 1]['state'] == '0' and float(R[i - 1]['weight']) > .98
+    print(f"开口 第 {ms[i] / 1000:.2f} 秒 {'改后' if R[i]['fix'] == '1' else '现在'}{'' if fair else '（起点还没站稳，不算数）'}：头最快 {top * 100:.0f} 厘米/秒，头 0.2 秒走了 {math.dist(at(i), at(k2)) * 100:.1f} 厘米，1.4 秒共 {math.dist(at(i), at(j)) * 100:.1f} 厘米，{said / 1000:.2f} 秒后开始动嘴")

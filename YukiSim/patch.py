@@ -80,25 +80,26 @@ extension LiveTalk {
             let pcm = Data(wav[(at.upperBound + 4)...]), step = 9600      // 0.2 秒一段
             let long = Double(pcm.count) / 48000
             let watch = Task { @MainActor in
-                var base: Double?, worst = 0.0, last = -1.0, jumps = 0, n = 0, blind = 0
+                var base: Double?, worst = 0.0, last = -1.0, jumps = 0, n = 0, blind = 0, quiet = 0.0
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(50))
                     guard phase == .speaking, playStarted, let p = player else { continue }
-                    let told = heardSec + Date().timeIntervalSince(heardAt)
+                    let told = min(heardSec + Date().timeIntervalSince(heardAt), buffered)
                     if last >= 0, heardSec - last > 0.3 { jumps += 1; print(String(format: "[Live] 计时跳 %.3f→%.3f", last, heardSec)) }
                     last = heardSec
                     guard let r = p.lastRenderTime, let q = p.playerTime(forNodeTime: r) else { blind += 1; continue }
                     let real = Double(q.sampleTime) / q.sampleRate
                     if base == nil { base = real - told }
-                    let off = told - (real - base!); n += 1
+                    quiet = max(quiet, real - base! - buffered)      // 没声音可放、播放器空转的时间不算
+                    let off = told - (real - base! - quiet); n += 1
                     if abs(off) > abs(worst) { worst = off }
                 }
-                print(String(format: "[Live] %@ 结束：声音 %.2f 秒，比了 %d 次（看不到 %d 次），计时最多差 %.3f 秒，跳 %d 次", name, long, n, blind, worst, jumps))
+                print(String(format: "[Live] %@ 结束：声音 %.2f 秒，比了 %d 次（看不到 %d 次），计时最多差 %.3f 秒，跳 %d 次，中途断声 %.2f 秒", name, long, n, blind, worst, jumps, quiet))
             }
             var i = 0, k = 0
             while i < pcm.count {
                 play(pcm.subdata(in: i..<min(i + step, pcm.count))); i += step; k += 1
-                try? await Task.sleep(for: .milliseconds(slow && k == 8 ? 2500 : slow && k < 8 ? 190 : 60))
+                try? await Task.sleep(for: .milliseconds(slow && k == 8 ? 6000 : slow && k < 8 ? 190 : 60))
             }
             turnComplete()
             for _ in 0..<600 where phase == .speaking { try? await Task.sleep(for: .milliseconds(50)) }
