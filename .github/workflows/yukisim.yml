@@ -1,0 +1,60 @@
+name: Yuki simulator test
+
+# 借苹果电脑开模拟器自动测一遍。素材编译时才从家里电脑拉；录像、截图、记录只放草稿发布，不放构建附件，日志里不打印链接。
+on:
+  push:
+    paths:
+      - "YukiSim/**"
+      - ".github/workflows/yukisim.yml"
+
+permissions:
+  contents: write   # 只用来往草稿发布里放测试结果
+
+concurrency:
+  group: yukisim-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the asset pack
+        env:
+          XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
+        run: |
+          python3 YukiTest/cloud.py fget yuki-0.21-sim.pck YukiTest/yuki.pck "$(cat YukiSim/pack.sha256)"
+          bash YukiTest/motion.sh
+          python3 YukiTest/cloud.py fget yuki-icon-1.png YukiTest/App/Assets.xcassets/AppIcon.appiconset/icon.png "$(cat YukiTest/icon.sha256)"
+
+      - name: Build for the simulator
+        shell: bash
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"; xcodebuild -version
+          brew install xcodegen >/dev/null
+          cd YukiTest
+          python3 ../YukiSim/patch.py
+          python3 shared.py
+          xcodegen generate
+          xcodebuild -project YukiTest.xcodeproj -scheme YukiTest -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            -skipMacroValidation -skipPackagePluginValidation ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY=- build > build.log 2>&1 || { grep -E "error:|ld: |Undefined" build.log | sort -u | head -40; tail -20 build.log; echo "::error::编译失败"; exit 1; }
+          tail -2 build.log
+
+      - name: Run it
+        timeout-minutes: 15
+        run: bash YukiSim/run.sh YukiTest/build/Build/Products/Release-iphonesimulator/YukiTest.app
+
+      - name: Put the results in a draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d out ] || exit 0
+          tag=yuki-sim-test; z="yuki-sim-$GITHUB_RUN_NUMBER.zip"; zip -qry "$z" out
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "Yuki 模拟器测试" --notes "自己测试用，别点发布。" >/dev/null
+          [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "::error::不是草稿，不上传"; exit 1; }
+          gh release upload "$tag" "$z" --clobber >/dev/null && ls -la "$z"
