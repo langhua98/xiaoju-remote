@@ -33,4 +33,19 @@ final class YukiHome: ObservableObject {
         r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization")
         return r
     }
+
+    private var woke = Date.distantPast
+    /// 刚打开 App、回到 App、换回她时叫一声家里电脑：先把模型装进内存，等点通话时就不用等那二十多秒。没接上也没关系，打电话时会再装
+    func wake() {
+        guard !Store.isAni, Date().timeIntervalSince(woke) > 60, var r = request, let u = r.url,
+              var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return }
+        c.scheme = c.scheme == "ws" ? "http" : "https"
+        c.path = String(c.path.dropLast(2)) + "wake"      // …/ws → …/wake
+        guard let w = c.url else { return }
+        woke = Date()
+        r.url = w
+        r.httpMethod = "POST"
+        r.timeoutInterval = 15
+        URLSession.shared.dataTask(with: r).resume()
+    }
 }

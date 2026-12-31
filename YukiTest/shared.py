@@ -275,7 +275,7 @@ HOME = [
 ]
 
 
-# 实时动作：声音一边放一边喂给核心，等第一批动作好了再出声（YukiMotionCore.swift）
+# 实时动作：声音一边放一边喂给核心；声音先出，动作算好了再接上（YukiMotionCore.swift）
 MOVE_LIVE = [
     ("    private var pending = 0 ", """    private var heardAt = Date()         // 下面三个用来算这一轮的声音放到第几秒了
     private var heardSec = 0.0
@@ -284,7 +284,7 @@ MOVE_LIVE = [
     private var soundHeld = false        // 动作没算好，声音停着等
     private var pending = 0 """),
     ("        if !playStarted { player?.play(); playStarted = true }\n        if pending == 0 { doneSpeaking() }\n", "        YukiMotionCore.shared.finish()\n        openSound()\n        if pending == 0 { doneSpeaking() }\n"),
-    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒、第一批动作也算好了，才出声
+    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒声音就出声；第一批动作最多等 0.45 秒，没好就先出声
     private func openSound() {
         guard !playStarted, let p = player, buffered >= 0.3 || turnFinished else { return }
         guard YukiMotionCore.shared.ready else {
@@ -321,7 +321,7 @@ MOVE_LIVE = [
 """),
     ("    private func backToListening() {\n", "    private func backToListening() {\n        YukiMotionCore.shared.cancel()      // 正常说完时上面已经收尾，这里只管被打断的\n        soundRound += 1\n"),
     ("        guard let e = engine else { return }\n        e.inputNode.removeTap(onBus: 0)\n", "        YukiMotionCore.shared.cancel()\n        soundRound += 1\n        guard let e = engine else { return }\n        e.inputNode.removeTap(onBus: 0)\n"),
-    ("            playStarted = false\n            gateMic(open: false)\n", "            playStarted = false\n            gateMic(open: false)\n            soundRound += 1; heardSec = 0; doneSec = 0; soundHeld = false\n            YukiMotionCore.shared.begin()\n"),
+    ("            playStarted = false\n            gateMic(open: false)\n", "            playStarted = false\n            gateMic(open: false)\n            soundRound += 1; heardSec = 0; doneSec = 0; soundHeld = false\n            YukiMotionCore.shared.begin(streaming: true)\n"),
     ("        if !playStarted && buffered >= 0.3 { p.play(); playStarted = true }\n        p.scheduleBuffer(buf) { [weak self] in\n", """        YukiMotionCore.shared.feed(YukiMotionCore.samples16(pcm), rate: playFormat.sampleRate)
         let mine = soundRound, sec = Double(frames) / playFormat.sampleRate
         p.scheduleBuffer(buf) { [weak self] in

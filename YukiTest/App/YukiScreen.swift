@@ -124,7 +124,9 @@ struct YukiOverlay: View {
         }
         .onChange(of: live.phase) { if live.phase == .off { eye.stop() } }
         .onChange(of: eye.on) { live.watching = eye.on }
+        .onAppear { YukiHome.shared.wake() }
         .onChange(of: scene) {
+            if scene == .active { YukiHome.shared.wake() }
             guard scene == .background else { return }
             eye.stop()
             if !stayOn { quiet(); music.stop() }
@@ -135,7 +137,7 @@ struct YukiOverlay: View {
         layers
         .onChange(of: store.outfit) { old, new in
             core.dress()
-            if old.hasPrefix("ani") != new.hasPrefix("ani") { memory.clearIdeas(); talk.newPerson() }
+            if old.hasPrefix("ani") != new.hasPrefix("ani") { memory.clearIdeas(); talk.newPerson(); YukiHome.shared.wake() }
             if old.hasPrefix("ani") && !new.hasPrefix("ani") && live.phase == .off && talk.phase == .idle && music.mode == .off { YukiVoice.shared.hello() }     // 换回她：打个招呼
         }
         .onChange(of: store.background) { core.face.send(["type": "bg", "id": store.background]) }
