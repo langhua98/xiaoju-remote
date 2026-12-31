@@ -17,7 +17,7 @@ one() { # 名字 不画图 等多久 全套
   SIMCTL_CHILD_SIM_NOPIC=$2 xcrun simctl launch --terminate-running-process --stdout="$PWD/out/$n.app.txt" --stderr="$PWD/out/$n.err.txt" "$dev" $id > out/$n.pid || { echo "::error::打不开"; return; }
   pid=$(grep -oE '[0-9]+$' out/$n.pid)
   for i in $(seq "$3"); do log=$(find "$data" -name sim_log.csv | head -1); [ -n "$log" ] && [ "$(wc -l < "$log")" -gt 30 ] && break; sleep 1; done
-  echo "== $n：等了 $i 秒，记录 $([ -n "$log" ] && wc -l < "$log") 行，还开着：$(kill -0 "$pid" 2>/dev/null && echo 是 || echo 否)"
+  echo "== ${n}：等了 $i 秒，记录 $([ -n "$log" ] && wc -l < "$log") 行，还开着：$(kill -0 "$pid" 2>/dev/null && echo 是 || echo 否)"
   if [ -z "$log" ] || [ "$(wc -l < "$log")" -le 30 ]; then
     sample "$pid" 5 -file out/$n.sample.txt >/dev/null 2>&1; xcrun simctl io "$dev" screenshot out/$n.png >/dev/null 2>&1; return; fi
   home=$(dirname "$log"); sleep 12; touch "$home/sim_listen"; sleep 4
