@@ -109,6 +109,12 @@ def body(t):
         ('"玩手机", "打电话", "打游戏", "看报纸", "吃爆米花", "边吃边聊"', '"玩手机", "打游戏", "看报纸", "吃爆米花"'),
         ('"摸头", "摸左手", "摸右手", "摸左腿", "摸右腿"', '"摸头", "摸左手", "摸右手"'), ("[换装 洋装]", "[换装 圣诞装]"),
         ('emo("开心", "happy"), ', 'emo("开心", "happy"), emo("大笑", "great_happiness"), emo("喜欢", "love"), emo("超喜欢", "great_love"), emo("兴奋", "excited"), emo("害羞", "shy"), emo("难过", "sad"), emo("大哭", "great_sadness"), emo("烦躁", "frustration"), emo("心疼", "compassion"), emo("惊叹", "amazement"), '),
+        # 她自己能做的：要有“停”；“摸”是碰到她时的躲闪，只留给菜单，不让她自己做
+        ('{ actions.map { $0.name }.joined(separator: "、") }', '{ (["停"] + actions.map { $0.name }.filter { !$0.hasPrefix("摸") }).joined(separator: "、") }'),
+        ("        let text = Store.simplified(raw)\n        if let a = actions.first(where: { $0.id == text.lowercased() }) { return a.id }\n", "        let text = Store.simplified(raw)\n        if text.hasPrefix(\"停\") { return \"stop\" }\n        if let a = actions.first(where: { $0.id == text.lowercased() }) { return a.id }\n"),
+        ('"enum": actions.map { $0.name }, "description": "动作名"', '"enum": actionNames.components(separatedBy: "、"), "description": "动作名"'),
+        ("主人让你跳舞、挥手、比耶时就做；平时表示同意可以 [动作 点头]，不同意可以 [动作 摇头]，一次回答最多一个动作，不要每句都做。", "主人让你跳舞、挥手、比耶时就做；主人让你停下、别跳了，就写 [动作 停]。一次回答最多一个动作，主人没叫你做就不要写。"),
+        ("调用 play_action 工具，动作名只能是：\\(actionNames)。", "调用 play_action 工具，动作名只能是：\\(actionNames)。主人让你停下、别跳了时，动作名填「停」；没叫你做就不要调用。"),
         ('emo("疑惑", "confused"), emo("警觉", "alert")', 'emo("好奇", "curious"), emo("紧张", "alert")')])
 
 
@@ -275,7 +281,7 @@ HOME = [
 ]
 
 
-# 实时动作：声音一边放一边喂给核心；声音先出，动作算好了再接上（YukiMotionCore.swift）
+# 实时动作：声音一边放一边喂给核心，等第一批动作好了再出声（YukiMotionCore.swift）
 MOVE_LIVE = [
     ("    private var pending = 0 ", """    private var heardAt = Date()         // 下面三个用来算这一轮的声音放到第几秒了
     private var heardSec = 0.0
@@ -284,7 +290,7 @@ MOVE_LIVE = [
     private var soundHeld = false        // 动作没算好，声音停着等
     private var pending = 0 """),
     ("        if !playStarted { player?.play(); playStarted = true }\n        if pending == 0 { doneSpeaking() }\n", "        YukiMotionCore.shared.finish()\n        openSound()\n        if pending == 0 { doneSpeaking() }\n"),
-    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒声音就出声；第一批动作最多等 0.6 秒，没好就先出声
+    ("    private func doneSpeaking() {\n", """    /// 攒够 0.3 秒、第一批动作也算好了，才出声
     private func openSound() {
         guard !playStarted, let p = player, buffered >= 0.3 || turnFinished else { return }
         guard YukiMotionCore.shared.ready else {
@@ -321,7 +327,7 @@ MOVE_LIVE = [
 """),
     ("    private func backToListening() {\n", "    private func backToListening() {\n        YukiMotionCore.shared.cancel()      // 正常说完时上面已经收尾，这里只管被打断的\n        soundRound += 1\n"),
     ("        guard let e = engine else { return }\n        e.inputNode.removeTap(onBus: 0)\n", "        YukiMotionCore.shared.cancel()\n        soundRound += 1\n        guard let e = engine else { return }\n        e.inputNode.removeTap(onBus: 0)\n"),
-    ("            playStarted = false\n            gateMic(open: false)\n", "            playStarted = false\n            gateMic(open: false)\n            soundRound += 1; heardSec = 0; doneSec = 0; soundHeld = false\n            YukiMotionCore.shared.begin(streaming: true)\n"),
+    ("            playStarted = false\n            gateMic(open: false)\n", "            playStarted = false\n            gateMic(open: false)\n            soundRound += 1; heardSec = 0; doneSec = 0; soundHeld = false\n            YukiMotionCore.shared.begin()\n"),
     ("        if !playStarted && buffered >= 0.3 { p.play(); playStarted = true }\n        p.scheduleBuffer(buf) { [weak self] in\n", """        YukiMotionCore.shared.feed(YukiMotionCore.samples16(pcm), rate: playFormat.sampleRate)
         let mine = soundRound, sec = Double(frames) / playFormat.sampleRate
         p.scheduleBuffer(buf) { [weak self] in
