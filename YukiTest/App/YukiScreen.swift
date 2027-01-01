@@ -330,6 +330,12 @@ struct YukiSettings: View {
     let panel: () -> Void
     @Environment(\.dismiss) private var dismiss
 
+    /// 她那边（motion.gd）每句说完写的一行
+    private var speed: String {
+        guard let u = YukiVoice.shared.face?.home?.appendingPathComponent("motion_speed.txt"), let s = try? String(contentsOf: u, encoding: .utf8) else { return "还没说过话" }
+        return s
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -378,7 +384,10 @@ struct YukiSettings: View {
                     Toggle("后台继续聊", isOn: $stayOn)
                 } footer: { Text("回复建议：她说完后给你几句可以点的话，每次会多用一点大模型。后台继续聊：切到别的 App 时通话和歌不断，麦克风也还开着。") }
                 Section { Button("测试面板（帧数、跑分）") { panel(); dismiss() } }
-                Section { LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
+                Section {
+                    LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    LabeledContent("动作速度", value: speed)
+                } footer: { Text("动作速度：她上一句说完后记的，这台手机算一批动作要多久。0.4 秒以内跟得上。") }
             }
             .navigationTitle("Yuki 设置")
             .navigationBarTitleDisplayMode(.inline)

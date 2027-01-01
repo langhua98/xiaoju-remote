@@ -32,7 +32,7 @@ jobs:
         env:
           XIAOJU_TOKEN: ${{ secrets.XIAOJU_TOKEN }}
         run: |
-          python3 YukiTest/cloud.py fget yuki-0.26.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
+          python3 YukiTest/cloud.py fget yuki-0.27.pck YukiTest/yuki.pck "$(cat YukiTest/pack.sha256)"
           bash YukiTest/motion.sh
           python3 YukiTest/cloud.py fget yuki-icon-1.png YukiTest/App/Assets.xcassets/AppIcon.appiconset/icon.png "$(cat YukiTest/icon.sha256)"
 
