@@ -267,7 +267,7 @@ HOME = [
     ("        socket?.receive { [weak self] result in\n            Task { @MainActor in\n                guard let self = self, self.socket != nil else { return }\n", "        guard let ws = socket else { return }\n        ws.receive { [weak self] result in\n            Task { @MainActor in\n                guard let self = self, self.socket === ws else { return }     // 上一通留下的不管\n"),
     ("self.log(\"实时语音断开：\\(detail)\"); self.stop() }", "self.log(\"实时语音断开：\\(detail)\"); if self.atHome { self.tell(\"和家里电脑断开了\") }; self.stop() }"),
     ("        msgCount += 1\n", "        msgCount += 1\n        lastMessage = Date()\n"),
-    ("        if obj[\"setupComplete\"] != nil { ready() }\n", "        if obj[\"yukiWait\"] != nil { waits += 1; waking = waits > 1; return }\n        if obj[\"setupComplete\"] != nil { waking = false; ready() }\n"),
+    ("        if obj[\"setupComplete\"] != nil { ready() }\n", "        if obj[\"yukiWait\"] != nil {\n            if phase != .connecting { lastActivity = Date(); tell(\"她卡了一下，稍等\"); return }     // 通话中她那边在重开，别当成没人说话挂掉\n            waits += 1; waking = waits > 1; return\n        }\n        if obj[\"setupComplete\"] != nil { waking = false; ready() }\n"),
     ("        if (sc[\"interrupted\"] as? Bool) == true { interrupted() }\n", """        if (sc["interrupted"] as? Bool) == true { interrupted() }
         if let m = sc["mood"] as? String, Chat.emotions.contains(m) {
             mood = m
