@@ -65,7 +65,7 @@ struct YukiOverlay: View {
     @ObservedObject var memory: YukiMemory
     @ObservedObject var eye: YukiEye
     @ObservedObject var recorder: YukiRecorder
-    @AppStorage("yuki.background") private var stayOn = false
+    @AppStorage("yuki.background") private var stayOn = true      // 像打电话一样，切到别的 App 也不挂
     @Environment(\.scenePhase) private var scene
     @State private var showDiary = false
     @State private var draft = ""
@@ -126,7 +126,7 @@ struct YukiOverlay: View {
         .onChange(of: eye.on) { live.watching = eye.on }
         .onAppear { YukiHome.shared.wake() }
         .onChange(of: scene) {
-            if scene == .active { YukiHome.shared.wake() }
+            if scene == .active { YukiHome.shared.wake(); live.comeBack() }
             guard scene == .background else { return }
             eye.stop()
             if !stayOn { quiet(); music.stop() }
@@ -298,7 +298,7 @@ struct YukiOverlay: View {
         case .off: break
         }
         switch live.phase {
-        case .connecting: return live.waking ? "正在叫醒她，第一次要等一会儿" : live.atHome ? "正在连家里电脑" : "正在连实时语音"
+        case .connecting: return live.again ? "断了一下，正在重连" : live.waking ? "正在叫醒她，第一次要等一会儿" : live.atHome ? "正在连家里电脑" : "正在连实时语音"
         case .listening: return live.quietCall ? "麦克风关着，点上面的麦克风就能说话" : live.muted ? "已静音，她听不到你" : "实时对话中，直接说话"
         case .speaking: return live.muted ? "她在说话" : "直接说话就能打断她"
         case .off: break

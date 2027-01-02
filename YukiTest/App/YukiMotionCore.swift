@@ -78,6 +78,10 @@ final class YukiMotionCore {
 
     private func tick(_ now: @MainActor () -> Double?) {
         guard on else { return }
+        if asleep {                      // 说到一半切到后台：看不见她了，动作不算了，声音接着放，别停着等
+            if stopped { hold?(false) }
+            return cancel()
+        }
         guard let t = now() else { return done() }
         let wait = ym_held(turn) != 0
         if wait != holding { holding = wait; heldAt = Date() }

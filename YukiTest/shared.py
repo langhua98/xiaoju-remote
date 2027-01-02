@@ -281,6 +281,116 @@ HOME = [
 ]
 
 
+# 和家里电脑的通话断了：不挂，麦克风和喇叭都留着（在后台一关，系统就把 App 停了），自己重连，连上接着聊
+AGAIN = [
+    ("    private func tell(_ s: String) {\n", """    /// 断了，正在自己重连
+    @Published private(set) var again = false
+    private var againSince = Date()
+    private var tries = 0
+    private var resume = false            // 告诉家里电脑：接着上一通聊，不用重新打招呼
+    private var gone: Date?               // 重连到最后也没连上的时间，回到 App 时再试一次
+    private var heartbeat = Date()        // 上次听到家里电脑回应
+    private var checked = Date()
+    private let wire = MicLine()
+
+    /// 断了就重连，最多试 1 分半。返回 false：不该重连，照老样子挂掉
+    private func redial(_ code: Int, _ why: String) -> Bool {
+        guard atHome, phase != .off, engine != nil, code != 4401, code != 4409 else { return false }     // 4401 配对码不对，4409 别处打进来了
+        if !again { again = true; againSince = Date(); tries = 0 }
+        guard Date().timeIntervalSince(againSince) < 90 else { return false }
+        log("和家里电脑断了（\\(why)），第 \\(tries + 1) 次重连")
+        wire.set(nil)
+        socket?.cancel(with: .goingAway, reason: nil)
+        socket = nil
+        if phase == .speaking {
+            backToListening()
+            player?.stop()     // 排着没放完的扔掉
+            if engine?.isRunning == true { player?.play() }
+            pending = 0
+        }
+        heard = ""; said = ""; caption = ""
+        waking = false; waits = 0
+        phase = .connecting
+        dial += 1; tries += 1
+        let mine = dial, rest = min(Double(tries) - 0.5, 4)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(rest))
+            guard let self = self, self.dial == mine, self.phase == .connecting else { return }
+            self.resume = true
+            await self.connect()
+        }
+        return true
+    }
+
+    private func dropped() {
+        gone = Date()
+        tell("和家里电脑断开了，点话筒再打一次")
+        stop()
+    }
+
+    /// 连回来了：声音设备一直开着，换条线就行
+    private func backOn() {
+        again = false; resume = false
+        wire.set(socket)
+        phase = .listening
+        lastActivity = Date(); heartbeat = Date(); checked = Date()
+        gateMic(open: true)
+        log("重新连上家里电脑了")
+        tell("接上了，接着说")
+        face.send(["type": "robot_state", "state": "listening", "emotion": "neutral"])
+    }
+
+    /// 每 5 秒问一声家里电脑还在不在。换网络时连接会悄悄断掉，不问就不知道
+    private func checkLine() {
+        let t = Date()
+        if t.timeIntervalSince(checked) > 12 { heartbeat = t }     // App 刚才被系统停过，重新数
+        checked = t
+        guard atHome, phase == .listening || phase == .speaking, let ws = socket else { return }
+        if t.timeIntervalSince(max(heartbeat, lastMessage)) > 16 {
+            if !redial(0, "16 秒没有回应") { dropped() }
+            return
+        }
+        ws.sendPing { [weak self] err in
+            guard err == nil else { return }
+            Task { @MainActor in self?.heartbeat = Date() }
+        }
+    }
+
+    /// 回到 App：刚才在后台断了没连上的，再打一次，接着聊
+    func comeBack() {
+        guard let g = gone else { return }
+        gone = nil
+        guard phase == .off, homeReady, Date().timeIntervalSince(g) < 300 else { return }
+        start()
+        resume = true
+    }
+
+    private func tell(_ s: String) {
+"""),
+    ("        waking = false; waits = 0; mood = \"happy\"; lastMessage = Date(); caption = \"\"\n", "        waking = false; waits = 0; mood = \"happy\"; lastMessage = Date(); caption = \"\"\n        again = false; resume = false; gone = nil\n"),
+    ("        waking = false; quietCall = false; firstLine = nil\n", "        waking = false; quietCall = false; firstLine = nil\n        again = false; resume = false\n        wire.set(nil)\n"),
+    ("        log(\"实时语音连不上：\\(reason)\")\n", "        if again && !reason.hasPrefix(\"麦克风\") {\n            if !redial(reason.contains(\"配对码不对\") ? 4401 : 0, reason) { dropped() }\n            return\n        }\n        log(\"实时语音连不上：\\(reason)\")\n"),
+    ("            let her: [String: Any] = [\"actions\": Body.actionNames, ", "            let her: [String: Any] = [\"resume\": resume, \"actions\": Body.actionNames, "),
+    ("                    if self.phase == .connecting { self.fail(detail) }\n", "                    if self.phase == .connecting { self.fail(detail) }\n                    else if self.redial(code, detail) { }\n"),
+    ("        guard phase == .connecting else { return }\n        do { try startAudio() }", "        guard phase == .connecting else { return }\n        if again && engine != nil { return backOn() }\n        heartbeat = Date(); checked = Date()\n        do { try startAudio() }"),
+    ("        if let line = firstLine { firstLine = nil; sendText(line) } else {\n", "        if let line = firstLine { firstLine = nil; sendText(line) } else if resume { resume = false; tell(\"接上了，接着说\") } else {\n"),
+    ("                if let e = self.engine, !e.isRunning { self.restartEngine(\"发现引擎停了\") }\n", "                if let e = self.engine, !e.isRunning { self.restartEngine(\"发现引擎停了\") }\n                self.checkLine()\n"),
+    ("        let ws = socket\n        pipe.send = { pcm in\n", "        self.wire.set(socket)\n        let out = self.wire\n        pipe.send = { pcm in\n"),
+    ("            ws?.send(.string(s)) { _ in }\n        }\n        input.installTap", "            out.get()?.send(.string(s)) { _ in }\n        }\n        input.installTap"),
+    ("/// 麦克风 → 16 kHz 16 位单声道，攒够 100 毫秒发一次（在音频线程上跑，不碰主线程的东西）\nfinal class MicPipe {\n", """/// 麦克风的声音现在往哪条连接送（音频线程在用，重连时主线程来换）
+final class MicLine: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ws: URLSessionWebSocketTask?
+    func set(_ w: URLSessionWebSocketTask?) { lock.lock(); ws = w; lock.unlock() }
+    func get() -> URLSessionWebSocketTask? { lock.lock(); defer { lock.unlock() }; return ws }
+}
+
+/// 麦克风 → 16 kHz 16 位单声道，攒够 100 毫秒发一次（在音频线程上跑，不碰主线程的东西）
+final class MicPipe {
+"""),
+]
+
+
 # 实时动作：声音一边放一边喂给核心，等第一批动作好了再出声（YukiMotionCore.swift）
 MOVE_LIVE = [
     ("    private var pending = 0 ", """    private var heardAt = Date()         // 下面三个用来算这一轮的声音放到第几秒了
@@ -398,7 +508,7 @@ def live(t):
     a = t.index("        // 10 秒还没 setupComplete"); b = t.index("        }\n", a) + len("        }\n")     # 换成会认「哪一通」的计时
     t = t[:a] + "        watch(mine)\n" + t[b:]
     t = extras(t)
-    return once(once(t, HOME), MOVE_LIVE)
+    return once(once(once(t, HOME), AGAIN), MOVE_LIVE)
 
 
 def extras(t):
