@@ -17,7 +17,17 @@ final class MusicBox: ObservableObject {
     /// 歌停了，不管是谁停的
     var onStop: (() -> Void)?
 
-    init(face: FaceBridge) { self.face = face }
+    init(face: FaceBridge) {
+        self.face = face
+        // 来电话、闹钟响：系统已经把声音停了，这里跟着收掉，别还显示在放。网上的歌播放器自己会变成暂停，不用管
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+            Task { @MainActor in
+                guard began, let self = self, self.engine != nil else { return }
+                self.stop()
+            }
+        }
+    }
 
     func play(_ picked: URL) {
         stop()

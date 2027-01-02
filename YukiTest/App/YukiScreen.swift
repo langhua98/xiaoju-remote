@@ -30,11 +30,12 @@ final class YukiCore: ObservableObject {
         dress()
         YukiBgm.shared.start(self)
         talk.warmUp()
-        Task {      // 第一次打开：等她出来了，打个招呼
+        let t = talk, m = music
+        Task {      // 第一次打开：等她出来了，打个招呼。已经在打电话、听歌就不说，不然会抢走麦克风的声音设置
             while !f.isReady { try? await Task.sleep(for: .seconds(0.3)) }
             YukiMotionCore.shared.warmUp()
             try? await Task.sleep(for: .seconds(1))
-            YukiVoice.shared.hello()
+            if t.live.phase == .off && t.phase == .idle && m.mode == .off { YukiVoice.shared.hello() }
         }
     }
 

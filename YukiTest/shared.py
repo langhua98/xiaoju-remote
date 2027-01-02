@@ -52,19 +52,18 @@ def store(t):
     /// 她能用的背景：万圣节、圣诞这两张是 Yuki 的，阿妮的跟着节日衣服自动来
     static var places: [(id: String, name: String, words: [String])] { backgrounds.filter { !isAni || !["halloween", "christmas"].contains($0.id) } }
 ''')
+    # 换背景、换衣服的判断换成由纪自己的（App/YukiCommands.swift）
+    for a, b in (("    /// 「背景 哥特大厅」", "    /// 打开 App 时自动开始待命"), ("    /// 「换上洋装」", "    /// 名字、叫法或 id → 衣服 id")):
+        i = t.index(a); t = t[:i] + t[t.index(b, i):]
     return swap(t, [
         ('var outfit: String { didSet { save("outfit", outfit) } }', 'var outfit: String { didSet { Store.isAni = outfit.hasPrefix("ani"); save("outfit", outfit) } }'),
         ('? id : nil } ?? "auto"\n', '? id : nil } ?? "auto"\n        Store.isAni = outfit.hasPrefix("ani")      // 要等上面全部填完才能读\n'),
-        ('if text.contains("换回") || text.contains("穿回") { return "default" }', 'if text.contains("换回") || text.contains("穿回") { return current.hasPrefix("ani_") && !text.contains("由纪") && !text.lowercased().contains("yuki") ? "ani" : "default" }'),
         ('        return outfits.first { o in o.words.contains { text.contains($0) } }?.id\n', '''        if let o = outfits.first(where: { text.contains($0.name) && $0.id.hasPrefix("ani") }) { return o.id }
         let toAni = ["阿妮", "安妮", "Ani", "ani"].contains { text.contains($0) }, toYuki = text.contains("由纪") || text.lowercased().contains("yuki")
         let id = outfits.first { o in !["default", "ani"].contains(o.id) && o.words.contains { text.contains($0) } }?.id ?? outfits.first { o in o.words.contains { text.contains($0) } }?.id
         guard toAni || (isAni && !toYuki), let id else { return id }      // 只说「圣诞装」：现在是谁就给谁换
         return id == "default" || id == "ani" ? "ani" : "ani_" + id
 '''),
-        ("            let i = outfits.firstIndex { $0.id == current } ?? 0\n            return outfits[(i + 1) % outfits.count].id\n", "            let i = wardrobe.firstIndex { $0.id == current } ?? 0\n            return wardrobe[(i + 1) % wardrobe.count].id\n"),
-        ("if let b = backgrounds.first(where:", "if let b = places.first(where:"), ("let words = backgrounds.flatMap", "let words = places.flatMap"),
-        ("            let i = backgrounds.firstIndex { $0.id == current } ?? 0\n            return backgrounds[(i + 1) % backgrounds.count].id\n", "            let i = places.firstIndex { $0.id == current } ?? 0\n            return places[(i + 1) % places.count].id\n"),
     ])
 
 
@@ -144,7 +143,7 @@ def talk(t):
 """),
         ("            store.outfit = id\n            log(\"换装：\\(Store.outfitName(id))\")\n            say(id == \"default\" ?", "            let swapped = id.hasPrefix(\"ani\") != Store.isAni\n            store.outfit = id\n            log(\"换装：\\(Store.outfitName(id))\")\n            say(swapped ? \"嗨，我是\\(Store.isAni ? \"阿妮\" : \"由纪\")，我来啦。\" : [\"default\", \"ani\"].contains(id) ?"),
         ('            log("回答：\\(reply)")\n', '            log("回答：\\(reply)")\n            YukiMemory.shared.heard(me: text, her: reply)\n'),
-        ("    func cancel() {\n", "    /// 忘掉刚才聊的\n    func forget() { cancel(); history = []; userLine = \"\"; subtitle = \"\" }\n    /// 屏幕里换了个人：前面的话她没听过，通话也要重新打\n    func newPerson() { history = []; if live.phase != .off { cancel() } }\n\n    func cancel() {\n"),
+        ("    func cancel() {\n", "    /// 忘掉刚才聊的\n    func forget() { cancel(); history = []; userLine = \"\"; subtitle = \"\" }\n    /// 屏幕里换了个人：前面的话她没听过，通话也要重新打\n    func newPerson() { history = []; person += 1; if live.phase != .off { cancel() } }\n\n    func cancel() {\n"),
     ])
     t = swap(t, NAME + [("只能是这五个之一：[neutral] [happy] [surprised] [confused] [alert]", "只能是这些里的一个：[neutral] " + " ".join(f"[{m}]" for m in MOODS))])
     t = swap(t, [("        if Self.byeWords.contains(where: { text.contains($0) }) { conversing = false }\n        respond(to: text)\n", """        if Self.byeWords.contains(where: { text.contains($0) }) { conversing = false }
@@ -167,6 +166,7 @@ def talk(t):
 """),
     ])
     t = once(t, MOVE_TALK)
+    t = once(t, FIX_TALK)
     return re.sub(r'static let emotions: Set<String> = \[[^\]]*\]', 'static let emotions: Set<String> = ["neutral", ' + ", ".join(f'"{m}"' for m in MOODS) + "]", t)
 
 
@@ -495,6 +495,52 @@ MOVE_TALK = [
 ]
 
 
+# 01-02 通读查出来的毛病
+FIX_TALK = [
+    ("    private static let byeWords = [\"再见\", \"拜拜\", \"不聊了\", \"晚安\", \"先这样\", \"退下\"]\n", ""),
+    ("        if Self.byeWords.contains(where: { text.contains($0) }) { conversing = false }\n", "        if Store.isBye(text) { conversing = false }\n"),
+    ("    private var history: [[String: String]] = []\n", "    private var history: [[String: String]] = []\n    private var person = 0        // 第几个人。想的时候换了人，想好的话就不记到新的人头上\n"),
+    ("        history.append([\"role\": \"user\", \"content\": text])\n", "        let mine = person\n        history.append([\"role\": \"user\", \"content\": text])\n"),
+    ("            history.append([\"role\": \"assistant\", ", "            if mine == person { history.append([\"role\": \"assistant\", "),
+    ("\"嗯。\" : reply])\n", "\"嗯。\" : reply]) }\n"),
+    ("            history.removeLast()\n", "            if mine == person, !history.isEmpty { history.removeLast() }      // 换了人就已经清空了\n"),
+]
+FIX_LIVE = [
+    ("    static let byeWords = [\"再见\", \"拜拜\", \"不聊了\", \"晚安\", \"先这样\", \"退下\"]\n", ""),
+    ("        again = false; resume = false; gone = nil\n", "        again = false; resume = false; gone = nil\n        YukiVoice.shared.hush()\n"),
+    ("    private func turnComplete() {\n        let h = ", """    /// 一轮完了，或者她说到一半被打断（cut）：记下来，把他话里要办的事办了，字幕从头算
+    private func settle(cut: Bool = false) {
+        if cut && said.isEmpty {       // 她还没开口：他的话留着，和下一句一起算
+            if let c = heard.last, !"，。！？,.!?".contains(c) { heard += "，" }
+            return
+        }
+        let h = """),
+    ("        if Self.byeWords.contains(where: { h.contains($0) }) { ending = true }\n", "        if !cut && Store.isBye(h) { ending = true }\n"),
+    ("        usedOutfitTool = false\n        turnFinished = true\n", "        usedOutfitTool = false\n    }\n\n    private func turnComplete() {\n        settle()\n        turnFinished = true\n"),
+    ("    private func interrupted() {\n        player?.stop()\n        player?.play()\n        playStarted = true\n        pending = 0\n        turnFinished = false\n", """    private func interrupted() {
+        dropSound()
+        player?.play()
+        playStarted = true
+        ending = false                 // 道别说到一半他又开口了，先不挂
+        if atHome { settle(cut: true) }        // 家里电脑被打断后不会再说「这一轮完了」，在这里收尾；Gemini 会说
+"""),
+    ("    /// 攒够 0.3 秒、第一批动作也算好了，才出声\n", """    /// 排着没放完的声音不要了（插话、重连、声音设备重启）
+    private func dropSound() {
+        player?.stop()
+        pending = 0
+        turnFinished = false
+    }
+
+    /// 攒够 0.3 秒、第一批动作也算好了，才出声
+"""),
+    ("            player?.stop()     // 排着没放完的扔掉\n            if engine?.isRunning == true { player?.play() }\n            pending = 0\n", "            dropSound()\n            if engine?.isRunning == true { player?.play() }\n"),
+    ("        guard phase != .off, let e = engine, !e.isRunning else { return }\n        do {\n", "        guard phase != .off, let e = engine, !e.isRunning else { return }\n        let bye = ending && turnFinished\n        dropSound()\n        if bye { log(\"说了再见，实时对话结束\"); return stop() }\n        do {\n"),
+    ("            log(\"音频引擎重启失败：\\(error.localizedDescription)\")\n        }\n        pending = 0\n", "            log(\"音频引擎重启失败：\\(error.localizedDescription)\")\n        }\n"),
+    ("        YukiMotionCore.shared.cancel()\n        soundRound += 1\n        guard let e = engine else { return }\n", "        YukiMotionCore.shared.cancel()\n        soundRound += 1\n        turnFinished = false\n        guard let e = engine else { return }\n"),
+    ("                if self.soundRound == mine { self.doneSec += sec }\n", "                guard self.soundRound == mine else { return }     // 上一轮扔掉的，不算在这一轮里\n                self.doneSec += sec\n"),
+]
+
+
 def once(t, pairs):
     for a, b in pairs:
         assert t.count(a) == 1, f"要换的地方有 {t.count(a)} 处：" + a[:60]
@@ -508,7 +554,7 @@ def live(t):
     a = t.index("        // 10 秒还没 setupComplete"); b = t.index("        }\n", a) + len("        }\n")     # 换成会认「哪一通」的计时
     t = t[:a] + "        watch(mine)\n" + t[b:]
     t = extras(t)
-    return once(once(once(t, HOME), AGAIN), MOVE_LIVE)
+    return once(once(once(once(t, HOME), AGAIN), MOVE_LIVE), FIX_LIVE)
 
 
 def extras(t):

@@ -64,6 +64,14 @@ final class YukiVoice {
 
     var playing: Bool { waiting || player?.isPlaying == true }
 
+    /// 要打电话了：排着还没出声的那句不说了；已经在说的让她说完
+    func hush() {
+        guard waiting, let p = player, !p.isPlaying, p.currentTime == 0 else { return }
+        player = nil
+        waiting = false
+        YukiMotionCore.shared.cancel()
+    }
+
     /// 第一次见面说 Hi, I'm Yuki，以后都是 Hello lo
     func hello() {
         if let u = once("hello", "hello.wav") { _ = play(u); return }
